@@ -1,0 +1,29 @@
+#!/bin/bash
+# GEOS-Chem Classic Slurm skeleton for a NEW run directory.
+# Slurm directive names and GEOS-Chem choices do not depend on the user's language.
+# Keep the site/reference launch semantics; translate comments only if desired.
+# Replace every <...> using user choices or values discovered on the server.
+# Copy to the new run directory as slurm.sh (do not overwrite an existing script).
+# Keep only directives that are supported/authorized for this account and site.
+# Mirror the verified reference script for site-specific launch details.
+
+#SBATCH --job-name=<JOB_NAME>
+#SBATCH --nodes=<NODE_COUNT>
+#SBATCH --ntasks-per-node=<TASKS_PER_NODE>
+#SBATCH --partition=<PARTITION>
+#SBATCH --chdir=<ABSOLUTE_NEW_RUN_DIR>
+#SBATCH --error=%j.err
+#SBATCH --output=%j.out
+#SBATCH --time=<HH:MM:SS>
+#SBATCH --no-requeue
+
+# Optional directives belong only here after user/reference confirmation, e.g.:
+# #SBATCH -w <NODE>
+# #SBATCH --mem=<MEMORY>
+# #SBATCH --export=ALL,OMP_NUM_THREADS=<N>
+
+ulimit -s unlimited
+
+# Typical GEOS-Chem Classic OpenMP launch from the verified reference script.
+# Do not add mpirun unless the build and site configuration require it.
+time ./gcclassic > ./log
