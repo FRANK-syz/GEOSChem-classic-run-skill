@@ -1,3 +1,7 @@
+<a id="中文"></a>
+
+**中文** | **[English](#english)**
+
 # GEOS-Chem Classic 集群运行 Skill
 
 一个面向 **GEOS-Chem Classic（GCClassic）**、可用于不同服务器集群的通用 AI 技能，帮助把一次模拟从 **SSH 登录、参考源码检查与必要修改、独立运行目录构建、参数配置、作业提交** 组织成有依据、可回查的工作流程。
@@ -89,3 +93,101 @@ SSH 登录 → 只读探查环境和参考实验
 - 本技能不附带已有运行目录、数据或实测分数，也不能凭静态模板保证某个机制或版本一定可以运行。先以环境的版本、依赖和实际构建结果为准。
 
 许可详见仓库的 [`LICENSE`](LICENSE)。
+
+---
+
+<a id="english"></a>
+
+**中文** | **[English](#english)**
+
+# GEOS-Chem Classic Cluster Run Skill
+
+A general-purpose AI skill for **GEOS-Chem Classic (GCClassic)** that can be used on different server clusters. It helps organize a simulation from **SSH login and reference-source inspection through any necessary code edits, isolated run-directory setup and compilation, configuration and job submission** into a traceable workflow.
+
+It is not a one-click script tied to one cluster, and it does not bundle model source code, input data or scientific settings. The skill supplies a general workflow, troubleshooting guidance, an optional SSH helper and a Slurm template. Server addresses, model environment, experiment settings and job resources are checked or confirmed at run time.
+
+## Workflow
+
+```text
+Prepare connection details and experiment requirements
+        ↓
+SSH login → read-only discovery of the environment and reference runs
+        ↓
+Prepare the source code in the new run → make only authorized edits → compile and install
+        ↓
+Configure the simulation, Restarts, diagnostic fields and job resources → check the script
+        ↓
+Authorize one job submission → check scheduler state, logs and outputs
+```
+
+### What the skill can do and what you need to provide
+
+| Stage | What the skill can do | What you need to provide or confirm |
+|---|---|---|
+| **Connect to the server** | Use your chosen SSH method or the bundled helper; read-only checks of identity, working directory and resources. Check host-key policy without copying passwords or private keys into skill files, task files or reports. | SSH host, port, account, authentication method and private credentials for this task. Confirm an unknown host fingerprint. |
+| **Discover the environment and experiment** | Search only authorized locations for GCClassic sources, reference runs, possible build caches, input data and the scheduler. Provide a checklist of scientific settings such as mechanism, meteorology, resolution, levels and dates, and check reference files against the live environment. | A working root, experiment target or reference run; mechanism, meteorology, resolution, levels, dates, initial conditions and diagnostic outputs. When asked to reuse settings, inspect the current reference rather than copying an old conversation. |
+| **Prepare and modify source code** | Identify the source copy to be compiled and its baseline. Inspect real code, build configuration and generated-file locations. Make the smallest edit that implements an authorized change and retain the baseline and evidence. | The problem or customization, target source copy and scope of edits. Changes to shared code, existing assets or references require explicit authorization. The routine workflow never edits reference source by default, especially a prior run. |
+| **Create a run directory and compile** | Run `createRunDir.sh`, choose options by their displayed labels and check the template. Inspect compilers, NetCDF, HDF5 and MPI/OpenMP; configure, compile and install in a new `build`; check the `gcclassic` executable and runtime libraries. | A new run-directory name and parent, required template options and available toolchain or a reference build. Confirm which code will be a fresh or isolated copy and which assets must remain untouched. Build any authorized changes in that copy; report missing dependencies or build failures instead of changing global software silently. |
+| **Configure the simulation and outputs** | Read and validate the configuration. Set experiment parameters, the initial Restart source and time alignment, diagnostic collections, `.frequency` and `.duration` for periodic Restart output, and authorized edits to the new copy. | Specific experiment settings, initial restart source, desired diagnostics, fields required by custom code, and a Restart write interval. **You must choose whether to write periodic Restarts**, even if you inherit other settings. |
+| **Prepare and submit the job** | Generate or populate a Slurm script using the live partition and your resource requirements; check syntax, paths and resources. After authorization, invoke `sbatch` once and inspect evidence for PENDING, RUNNING, COMPLETED or a failure. | Job name, partition, nodes/tasks/CPUs, duration, optional memory or node constraints, and whether to use OpenMP or MPI. **Actual submission requires separate authorization.** If the outcome is unclear, check the queue and do not resubmit automatically. |
+| **Record evidence after success** | Once a normally completed run is verified, prepare a local modification log, final parameters, relevant evidence for the source code actually used and run configuration, logs and checksums. Distinguish inference, inherited settings and edits actually made. | Review the success evidence, effective Restart interval and artifact location; then confirm the record. RUNNING, startup messages or missing proof of normal completion do not establish success. Failed or still-running jobs are not archived as successful runs. |
+
+**In short:** the skill handles targeted inspection, configuration checks, build and scheduling operations and follow-up verification within the agreed scope. You decide the scientific objective, experiment settings, boundaries for code changes and job resources. The skill helps implement those decisions but cannot choose your research plan for you.
+
+## What information do you need to provide?
+
+You do not need to fill in every field at once. Start with the objective, an existing reference if available and the environment you can use; the skill can combine that with live inspection and ask about what remains unclear.
+
+### Server and login
+
+- SSH host, port, account, authentication method and credentials available to this task.
+- The accessible source, data and experiment root directories, or an existing reference run.
+- If the optional SSH helper encounters a new host, confirm its fingerprint first. Never commit real passwords, private keys or tokens to this repository.
+
+### Experiment and scientific settings
+
+- Mechanism, meteorology, resolution, vertical levels, start and end times, and whether spin-up or continuation is needed.
+- Initial Restart source and intended start time, required diagnostics, and the periodic Restart write interval.
+- When deriving an experiment from another run, specify what should be reused and what should change. The skill checks reference files and the current cluster; it asks when a choice cannot be established, is unsupported by the installed version or has scientific implications.
+
+### Code changes, compilation and resources
+
+- For a customization, identify the files or issue, the scope of the change and the new directory in which it should be made. Supply a verifiable reference or log where needed.
+- If reusing the cluster's toolchain, the skill inspects the actual paths. Missing dependencies, incompatible compilers/MPI or genuine build errors are reported before proceeding.
+- Provide the job name and resource requirements. Mention a particular launcher, memory allocation or node constraint if required. Review the script and authorization before submission.
+
+## Skill files and usage
+
+| Path | Purpose |
+|---|---|
+| [`geoschem-classic-run-skill/SKILL.md`](geoschem-classic-run-skill/SKILL.md) | Skill instructions: topic-based loading, phases, interaction constraints and acceptance checks. |
+| [`geoschem-classic-run-skill/references/troubleshooting.md`](geoschem-classic-run-skill/references/troubleshooting.md) | Troubleshooting: authentication, directory setup, CMake/NetCDF, Restart, custom Hg diagnostics and Slurm. |
+| [`geoschem-classic-run-skill/scripts/ssh_exec.py`](geoschem-classic-run-skill/scripts/ssh_exec.py) | Optional Paramiko SSH execution and atomic-upload helper; reads connection settings only from `GC_SSH_*`. |
+| [`geoschem-classic-run-skill/templates/slurm.sh.tmpl`](geoschem-classic-run-skill/templates/slurm.sh.tmpl) | Optional Slurm skeleton; fill every `<...>` placeholder from the live environment or your requirements. |
+
+Get the repository with `git`, then load its skill directory through a supported skill runner and name the skill when starting a new task. **Cloning this repository does not install the skill in DSH or another agent runtime, and neither the model, data nor the cluster environment is provisioned by cloning it.**
+
+Example opening request (replace the bracketed fields and add any settings you already know):
+
+> Use my locally installed `geoschem-classic-run-skill` to prepare a new, isolated GEOS-Chem Classic simulation on this cluster: [mechanism, meteorology, resolution, levels, dates, etc.]. I will provide the server login separately. Inspect the reference run and available environment first; do not submit the job yet.
+
+For a follow-up, describe only the changes:
+
+> Recheck the settings against the current server, while keeping the rest of the experiment as before. Change periodic Restarts to [interval] and use [new directory name] for the separate run. Check the source and build requirements first and do not change the previous run before confirmation.
+
+If you pull a newer repository version after installation, explicitly ask the agent to reload or update the installed copy. This repository does not automatically replace local installations.
+
+## Scope and safeguards
+
+- **Not an autonomous black box.** An AI model applies the skill to your task; it is not a standalone scheduler. Scientific decisions, private credentials, experiment choices and submission authorization still come from you.
+- **Not tied to a single cluster or preset.** Live findings apply to the current experiment. Version-specific menu numbers, module names, library paths, partitions and job settings can differ. Check settings such as Restart time operators against live source code and parsing behavior.
+- **Preserve existing assets and avoid duplicate effects.** Start a new isolated run by default. Editing code, replacing files or resubmitting a failed job requires authorization for that specific action. Stop and explain genuine blockers or ambiguous settings.
+- **Check before reporting.** A submission receipt, runtime logs and completion artifacts are different kinds of evidence. The skill distinguishes queued, running, failed and successful jobs, and archives change evidence only after success checks pass.
+
+## Requirements and license
+
+- A runtime that can load Agent Skills, plus authorized SSH access for the task. The cluster needs the GEOS-Chem Classic source or templates, a working compiler, NetCDF-Fortran, HDF5 and the relevant launch dependencies, as well as the scheduler in use. The Slurm template is Slurm-specific and cannot be copied directly to a different scheduler.
+- The SSH helper is optional. Confirm that its Python environment has Paramiko and that the cluster offers the required SSH/SFTP services. To inspect its options explicitly, run `python <skill-dir>/scripts/ssh_exec.py --help`. It does not fill in real connection settings, and its generic atomic upload does not replace user authorization.
+- The repository does not include an existing run directory, data or benchmark results. A static template does not guarantee that a mechanism or model version can run. Check the environment's versions, dependencies and actual build results first.
+
+See [`LICENSE`](LICENSE) for the license.
