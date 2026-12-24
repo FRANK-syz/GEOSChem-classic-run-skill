@@ -92,7 +92,7 @@ SSH 登录 → 只读探查环境和参考实验
 - `ssh_exec.py` 是可选助手：使用前须确认解释器已安装 Paramiko，并在集群侧具备相应 SSH/SFTP 能力。可在用户明确要求检查时运行 `python <技能目录>/scripts/ssh_exec.py --help`；它不会填入真实连接设置。脚本的原子上传是通用文件助手，不替代用户授权。
 - 本技能不附带已有运行目录、数据或实测分数，也不能凭静态模板保证某个机制或版本一定可以运行。先以环境的版本、依赖和实际构建结果为准。
 
-许可详见仓库的 [`LICENSE`](LICENSE)。
+本项目当前采用 [MIT 许可证](LICENSE)。
 
 ---
 
@@ -190,4 +190,4 @@ If you pull a newer repository version after installation, explicitly ask the ag
 - The SSH helper is optional. Confirm that its Python environment has Paramiko and that the cluster offers the required SSH/SFTP services. To inspect its options explicitly, run `python <skill-dir>/scripts/ssh_exec.py --help`. It does not fill in real connection settings, and its generic atomic upload does not replace user authorization.
 - The repository does not include an existing run directory, data or benchmark results. A static template does not guarantee that a mechanism or model version can run. Check the environment's versions, dependencies and actual build results first.
 
-See [`LICENSE`](LICENSE) for the license.
+This repository is currently licensed under the [MIT License](LICENSE).
