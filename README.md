@@ -94,6 +94,16 @@ SSH 登录 → 只读探查环境和参考实验
 
 本项目当前采用 [MIT 许可证](LICENSE)。
 
+## 了解 GEOS-Chem
+
+GEOS-Chem 是国际研究团队共同开发和维护的全球三维大气化学模型，由 NASA 全球建模与同化办公室（GMAO）的 GEOS 同化气象资料驱动，用于研究大气成分的变化及其对环境和气候的影响。GEOS-Chem Classic 是该模型的共享内存并行版本，适合在单节点上运行。以下为 GEOS-Chem 官方网站和文档，具体版本与运行方法请查阅[官方文档](https://geos-chem.readthedocs.io/en/stable/)。
+
+- [GEOS-Chem 官方网站](https://geoschem.github.io/)
+- [GEOS-Chem 模型概览](https://geoschem.github.io/overview.html)
+- [GEOS-Chem Classic 官方文档](https://geos-chem.readthedocs.io/en/stable/)
+- [GCHP 官方文档](https://gchp.readthedocs.io/)
+- [GEOS-Chem Classic 源代码仓库](https://github.com/geoschem/GCClassic)
+
 ---
 
 <a id="english"></a>
@@ -191,3 +201,13 @@ If you pull a newer repository version after installation, explicitly ask the ag
 - The repository does not include an existing run directory, data or benchmark results. A static template does not guarantee that a mechanism or model version can run. Check the environment's versions, dependencies and actual build results first.
 
 This repository is currently licensed under the [MIT License](LICENSE).
+
+## About GEOS-Chem
+
+GEOS-Chem is a global three-dimensional atmospheric chemistry model developed and maintained by an international research community. It is driven by GEOS assimilated meteorological data from NASA’s Global Modeling and Assimilation Office (GMAO) and is used to study changes in atmospheric composition and their effects on the environment and climate. GEOS-Chem Classic is the shared-memory version of the model, designed for single-node runs. For official information about the model and its documentation, see the links below; check the [official documentation](https://geos-chem.readthedocs.io/en/stable/) for version-specific setup and usage.
+
+- [GEOS-Chem official website](https://geoschem.github.io/)
+- [GEOS-Chem model overview](https://geoschem.github.io/overview.html)
+- [GEOS-Chem Classic official documentation](https://geos-chem.readthedocs.io/en/stable/)
+- [GCHP official documentation](https://gchp.readthedocs.io/)
+- [GEOS-Chem Classic source code repository](https://github.com/geoschem/GCClassic)
