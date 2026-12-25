@@ -17,15 +17,22 @@ Do not require the software name or fixed Chinese keywords in a follow-up when t
 
 Match requests to this workflow in their original language rather than assuming an English version of the skill exists. **Reply, ask questions and expose generated logs/confirmation in the user's current language** (English for an English request; Chinese for a Chinese request); honor an explicitly requested other language. Retain original variable names, filenames, values and quoted messages. This is model-side language matching, not an automatic translation engine or a guarantee of multilingual encoding support. If the request names GCHP or another non-Classic model, check applicability before applying Classic commands and restart mechanics.
 
-This workflow turns a **new, isolated GEOS-Chem Classic simulation** from SSH login and discovery through directory creation, configuration, compilation, Slurm submission and verification into an auditable run. After a verified successful run, retain the complete parameter/change evidence in a **local modification log** and ask for user confirmation. Skills contain placeholders, never host credentials, personal absolute paths, actual node names or previous task job settings.
+This workflow turns a **new, isolated GEOS-Chem Classic simulation on a user-designated server cluster** from SSH login and discovery through directory creation, configuration, compilation, Slurm submission and verification into an auditable run. The default runtime is remote, not the machine hosting the agent. After a verified successful run, retain the complete parameter/change evidence in a **local modification log** and ask for user confirmation. Skills contain placeholders, never host credentials, personal absolute paths, actual node names or previous task job settings.
+
+### Remote-first initialization
+
+- **Login handoff first.** When the remote server is unknown or connection details are not already confirmed for this task, offer the [login profile example](templates/ssh-login.example.json) for the user to copy or fill at a path the user controls. The agent writes no real credential profile and does not fill a password, private key or passphrase through chat. Reply in the user's current language with the template path and a short explanation of fields, then pause to let the user finish the file and tell you its local path. Example (Chinese): «请将 [登录模板](templates/ssh-login.example.json) 另存为本机副本，填写 SSH 主机、账号和端口。使用密码时填 `password`；使用私钥时在 `key` 填本地私钥路径，`password` 留空。需要时填写 `key_passphrase` 或 `known_hosts`；密码与私钥二选一。将填写好的私人副本保存为受文件权限保护的 JSON，并把保存后的本地路径告诉我；不要将密码或私钥口令贴到聊天里。确认文件填写完毕后，我再读取并连接服务器。»
+- **Read only the returned profile, not credentials elsewhere.** On the user's reply, read the named file and validate the connection fields in the helper. Reuse this connection within the task; do not search for other SSH files, local model installations or keys. For a new host without a confirmed key, ask the user to independently verify the fingerprint before any opt-in.
+- **No local-model discovery.** Until a valid SSH connection and an explicit remote working root are obtained, do not use the agent host's cwd, open files, `find`, `ls`, glob or other search tools to locate GEOS-Chem source, buildings, data, reference runs or job configs. If remote login or a required user decision fails, report the specific step and ask; do not substitute local work or provision a new local copy.
+- **Paths belong to the user.** After read-only login checks (`id`, `pwd`, `$HOME`, `df -h`), show what the server reports **without selecting it as the working root**. Ask the user to choose an absolute remote experiment root or reference run for this task; offer only an example per your user's language: «请确认这台服务器上用于本次 GEOS-Chem 的工作根目录或参考运行目录（绝对路径）。如果希望我用一个候选目录，可以先与您确认权限范围；在您确认之前我不会选定该目录，也不会在服务器上搜索源码或写入文件。» Do not infer consent from `$HOME`, a default directory or a plausible example. The same confirmation applies to any new working/run/build/output or reference path. Before using a write target, show the full path and what it is; obtain approval for that path. Candidate paths, relative directory names and an existing `CodeDir` link are not a substitute for approval of the intended location. **登录成功或只读查看不能代替路径选择。**
 
 Build the append-only **local** record of original values, intended changes, operation source and explanations after reading baseline templates; do not put credentials, half-finished runtime configurations, full source copies or personal paths into the skill. A later adopted run may be recorded from the point it is actually observed: label the coverage and unknown history, never invent a baseline. The final log described below contains all parameters and actual corresponding source/rundir content, not only a summary.
 
 ## Hard constraints
 
-1. **Privacy**: credentials stay in the memory/process environment of this task; never copy them into skills, run files, logs, examples or answers. Avoid command-line secrets; prefer SSH keys, otherwise interactive `getpass` or short-lived environment variables. Secrets in transcript or archived files must be redacted from evidence.
-2. **Discover at runtime**: user inputs or live server inspection supply paths, libraries, partition, nodes and resources. Never reuse facts from an old transcript or the skill as site defaults. Ask when unable to identify them safely.
-3. **Preserve existing assets**: read before writing. Create only the requested new run. Never change the reference run, old source/build/output or a new directory/script that already exists without specific consent for that object. `CodeDir` may point to shared source affected by generated files: identify this and confirm isolation with the user if original code must stay unchanged. Authorized changes to a new run are not permission to overwrite a baseline.
+1. **Privacy**: when the user chooses a profile, passwords and private-key material remain only in the user-managed profile, opened for this task and held transiently by the helper; never paste them into skills, run files, logs, prompts, examples or answers. Restrict the profile to the user's account, never commit or upload it. The helper reads JSON from stdin, not connection arguments; never borrow existing keys, configs or credential environment variables for this workflow. Resume/change requests reuse the task-confirmed server without prompting for secrets that are already available there; honor a requested other server by repeating the handoff. Redact secrets before sharing evidence.
+2. **Discover at runtime, ask for locations**: user inputs supply the login profile and all remote working/reference/target paths. Read-only server checks may verify those named locations and report bounded candidates for confirmation, but findings, a displayed `pwd`/`$HOME`, a typical path or lack of a suitable local workspace never select a remote path. Never reuse facts from an old transcript or the skill as site defaults. Ask for unresolved choices. Never fall back to searching the agent's or user's local files by default.
+3. **Preserve existing assets**: read before writing. Create only the requested new run at a confirmed remote location. Never change the reference run, old source/build/output or a new directory/script that already exists without specific consent for that object. `CodeDir` may point to shared source affected by generated files: identify this and confirm isolation with the user if original code must stay unchanged. Authorized changes to a new run are not permission to overwrite a baseline.
 4. **Stop on actual blockers**: missing login/data/required settings, ambiguous scientific choices, incompatible compilers/MPI, real job/build errors and destructive operations need evidence and a question. Missing Git for an explicitly untracked template is usually nonblocking if the directory and configuration are valid.
 5. **Do not repeat side effects**: allow adequate tool time for compile/edit/submit. A timeout or dropped SSH connection may have completed an action; check the remote shell processes, files and scheduler before retrying. Submit **once**, especially after an unknown `sbatch` outcome.
 6. **Report verified facts**: read back each phase. PENDING, RUNNING, directory creation or a few initial timestamps do not establish successful completion.
@@ -33,13 +40,13 @@ Build the append-only **local** record of original values, intended changes, ope
 
 ## Phase 0 — gather requirements and decisions
 
-Use already supplied requirements where available; discover safe facts instead of making the user find paths manually.
+For initialization, first offer the login profile and wait for the completed file and its path. On the server, ask for the experiment root or reference location and wait for the user to confirm it. If the user has already supplied an explicit usable SSH profile and remote root for this task, honor both rather than asking again. Remote credentials/root are mandatory inputs, not a fallback after examining local files.
 
 | Item | Where it comes from |
 |---|---|
-| SSH host, port, user, authentication | User in this task. Use key where possible; never display secrets. |
-| New run name and parent | User. Discover the parent from a supplied path/workspace, then confirm the new target is absent. |
-| Reference run | User, or targeted search around the supplied workspace to find configured experiments. Read it only. This is not authorization to edit it. |
+| SSH host, port, user, authentication | Completed JSON profile returned by the user for this server. Ask for missing or invalid fields; never choose a key or retrieve credentials from elsewhere. Never display secrets. |
+| Remote experiment root and new run path | User-confirmed absolute server path(s). For every new location, state the proposed full path and ask for approval; verify it is remote and the new target is absent. Do not derive remote location approval from the local profile path or `$HOME`. |
+| Reference run | User-designated absolute remote path. At that location, read-only discovery can find candidate references and report their paths for explicit selection. This is not authorization to edit them. |
 | Mechanism, meteorology, resolution, vertical levels | User; for “same settings”, read current reference `geoschem_config.yml`. |
 | Start/end date, spin-up/analysis periods | User or explicit inheritance from reference. Verify date format and whether end is exclusive. |
 | Initial conditions/restart | Named input, or the reference run's initial Restart. Check filename, internal time and required variables. |
@@ -68,19 +75,19 @@ Use the same options in Chinese for Chinese users. Absence of an answer is not p
 
 ### Login
 
-Use the user's SSH method or this Paramiko helper (runtime library prerequisites apply):
+Offer [the login example](templates/ssh-login.example.json) at initialization as described in remote-first initialization. The user owns the filled copy; keep blank optional fields unless needed, never assume a password/key from optional fields both being blank. The agent validates the profile and uses Python's `stdin` connection option, not a command argument, stdout or a network/chat upload for the profile. Example fields: `host` is your server DNS name or IP; `port` is SSH port (normally 22); `user` is your SSH account; use `password` **or** local private-key path in `key` (clear the other); optional `key_passphrase` protects that key and `known_hosts` supplies a trusted hosts file. Neither secret files nor filled profiles go in argv, a shell profile, Git or chat. Run the example below only after the user supplies the completed file path.
 
 ```bash
-python <skill-dir>/scripts/ssh_exec.py --timeout 60 -- "pwd; id"
+python <skill-dir>/scripts/ssh_exec.py --timeout 60 --stdin -- "pwd; id"
 ```
 
-Connection settings come only from `GC_SSH_HOST`, `GC_SSH_USER`, `GC_SSH_PORT` (default 22), plus `GC_SSH_PASSWORD` or `GC_SSH_KEY`; see `--help`. Unknown host keys are rejected by default; explicitly set `GC_SSH_TRUST_NEW_HOST=1` for this run only after confirming the host fingerprint. Never write real values into settings or skill. Existing SSH/Paramiko clients are fine if privacy/trust and authorization checks are preserved. Diagnose authentication/fingerprint/network failure separately from GEOS-Chem configuration.
+If tooling cannot inherit stdin, an orchestrator can open the returned file as a child-only stream, for example `with open(path, "rb") as profile_stream:` and `Popen([..., "--stdin", "--", "pwd; id"], stdin=profile_stream, stdout=PIPE, stderr=PIPE)`; read both pipes concurrently (such as via `Popen.communicate`) without logging their raw contents. This is an execution example, not an instruction to open a credential file before the user replies. The command runs on the intended remote server, **not on the agent's local shell**. The helper maintains one SSH connection for commands in one invocation; later helper calls reuse the validated local profile path for this task. The helper contains no connection defaults and never stores credentials; `--help` lists its options. `--stdin` must not be combined with environment-trust opt-ins. The lower-level `GC_SSH_*` interface is for an already-managed environment or explicit per-run opt-in after fingerprint confirmation, not the normal profile intake. Existing SSH/Paramiko clients are fine if the same profile handoff, privacy and trust checks apply. Do not borrow the user's existing SSH agent or `~/.ssh/config` for this workflow. Diagnose authentication/fingerprint/network failure separately from GEOS-Chem configuration.
 
-Start with read-only identity and resources: `id`, `pwd`, `$HOME`, `df -h`.
+Once connected, run read-only identity and resource checks **on the server, through SSH**: `id`, `pwd`, `$HOME`, `df -h`. These describe the connection; they do **not** confirm an experiment root. The following inspection and `createRunDir.sh` commands are remote commands, not operations of the local login shell.
 
 ### Locate code, data, configs and scheduler
 
-Search only the user-supplied roots/reference and nearby subdirectories, not unrestricted `/`:
+After the user confirms an absolute remote path, read-only inspection may search only that user-designated root/reference and its subdirectories (not a parent or sibling that was not approved, and never a local workspace or unrestricted `/`). Report a shortlist with exact remote paths and ask the user to select a candidate when the target is not already specified:
 
 ```bash
 find "$START_DIR" -maxdepth 4 \( -name createRunDir.sh -o -name geoschem_config.yml -o -name HISTORY.rc -o -name HEMCO_Config.rc \) -print
@@ -100,8 +107,8 @@ Read partition/user constraints and the reference script. Lack of a scheduler, u
 
 ## Phase 2 — Create the isolated run
 
-1. Check the exact absolute target and parent; target must not exist and must differ from baseline/source. Only create this target.
-2. In the source directory found above, run `createRunDir.sh` interactively, reading each displayed prompt. **Do not blindly replay menu numbers** if they differ: map the actual label to the mechanism (e.g. Hg), meteorology (e.g. MERRA-2), grid (e.g. 2.0×2.5), levels (e.g. 47), existing parent directory, requested absent run name and Git tracking (`n` unless requested otherwise). Missing Git can warn and still succeed if untracked is allowed; verify exit code and files.
+1. Present the exact **server-side** absolute target and parent, source/reference locations and proposed write scope to the user. Await explicit confirmation of those locations; do not substitute `$HOME`, the profile's directory, a previous chat location or a suggested path when approval is missing. Once confirmed, check the remote target must not exist and must differ from baseline/source. Only create this target remotely. If a proposed parent, reference, build or generated output path was not already confirmed, ask for that path explicitly before any operation that depends on it.
+2. In the confirmed remote source directory, run `createRunDir.sh` interactively, reading each displayed prompt. **Do not blindly replay menu numbers** if they differ: map the actual label to the mechanism (e.g. Hg), meteorology (e.g. MERRA-2), grid (e.g. 2.0×2.5), levels (e.g. 47), existing confirmed parent directory, requested absent run name and Git tracking. Confirm a non-default Git tracking choice with the user. Missing Git can warn and still succeed if untracked is allowed; verify exit code and files. Any intermediate path/location choice the prompt exposes is a user decision too.
 3. If a PTY is needed, read each prompt and wait; stop on unexpected/unknown prompt. Nonzero status is a real failure. Do not rerun creation over an existing path.
 4. Inspect the template `geoschem_config.yml`, `HISTORY.rc`, `HEMCO_Config.rc`, input restart directory, output directory, `build` and `CodeDir` link. Resolve links so you know what is shared. Record the baseline before changing anything.
 
@@ -193,36 +200,60 @@ time ./gcclassic > ./log
 
 Omit/comment unsupported or unrequested memory/node pinning unless confirmed; never invent memory. Bind job cwd with `--chdir` or verified equivalent so inputs resolve from the new run. If reference runs `./gcclassic` directly, do not spontaneously add `mpirun`; add it only when build/site requires. Verify whether OMP threads must be explicit, actual CPU use, and Slurm task counts. Check syntax/read back directives and paths, appropriate file permissions, available partition/queue. No extra miscellaneous scripts needed when only running the model.
 
-## Phase 6 — Submit once and check after 30 seconds
+## Phase 6 — Two-stage verification: 5 seconds, then 30 seconds
 
-Only after authorization to submit:
+Only after authorization to submit, record UTC time immediately after the successful `sbatch --parsable` response as the timing anchor `T0` **in the same operation**; do not count time spent composing a report as post-submit wait. For the English or Chinese request, phase progress and the report use the user's language.
 
 ```bash
 cd "$NEW_RUN_DIR"
 sbatch --parsable slurm.sh
 ```
 
-Capture the job ID (strip `;cluster` on `ID;cluster`). A returned number is evidence of queued submission, not completion. If timeout makes outcome uncertain, **do not submit again**: inspect scheduler for that job and process, current queue by user, job files, then reuse confirmed ID or tell user what is uncertain.
+Capture the job ID (strip `;cluster` on `ID;cluster`). It is evidence of queued submission, not completion. If timeout leaves outcome uncertain, **do not submit again**: inspect scheduler/processes/current user's queue and job files; reuse a confirmed ID or report what is uncertain. Determine actual scheduling start separately (for example Slurm `Start` UTC); wall-clock time since submission can include queue wait.
 
-`time.sleep(30)` before a first status check, using a tool timeout sufficient for the whole operation. If the calling tool times out mid-submit it may keep executing remotely; inspect actual state rather than replaying.
+**Stage 1: fast check at 5 seconds after `T0`.** Wait `max(0, (T0 + 5 seconds) - current UTC)` only if that time is still in the future. This stage is an **error check**, not a long running-health assessment at 30 seconds. Generate the active run paths from the job's verified working directory (the submitted `--chdir` when confirmed); do not read a different run's `log` or `.err`.
+
+Check the job's recorded exit info (`sacct -X`), queue entry if it is still present (`squeue`, with a state column that distinguishes an absent entry from a reported state), the verified Slurm stdout/stderr paths (`.out`/`.err` may be configured differently), and the simulator main log if it exists. Check the configured and mapped actual paths, not only default names. Read log contents as text; `grep -a` on an arbitrary log file could print binary noise. Logs may not be flushed at 5 seconds. Scheduler failures, missing executable/input, permission errors, restarts/rejections/requeue, nonzero/abnormal job exits, and clear Fortran/runtime fatal markers are problems to report now. Empty stderr immediately after submission or a pending job is **not** proof of success, but also not an error.
+
+- **Confirmed error or job already terminated unsuccessfully:** immediately stop the monitoring sequence and report the problem to the user in plain language: exact job ID/state/exit code or signal, error excerpt, first affected stage and evidence source. If the cause is not proven, state the likely cause and what evidence is still needed. Do not wait another 30 seconds to report a known error, and do not edit/resubmit it. For a just-started failure, handle it like a failed job in the final report.
+- **No confirmed error by the 5-second check:** do not early-claim that the job runs correctly or poll repeatedly. Proceed to Stage 2. **PENDING** at 5 seconds is not a runtime error; report queue state/reason and whether an ETA is possible, but still do scheduled monitoring only where it can expose an error. A pending job has no reliable runtime ETA derived from observed progress; if the site has historical start-time predictions, you may label an estimate and its uncertainty based on live queue/priorities, or say it cannot be reliably predicted.
+
+**Stage 2: not earlier than 30 seconds after `T0`.** After a clean fast check, wait until at least the 30-second deadline (normally `max(0, T0 + 30 s - current UTC)`, because Stage 1 already consumed most of that period). If a scheduled status check fails because of a transient error or a lost connection, retry only the read-only check as needed, checking the existing scheduler ID/job files rather than submitting again. At this later point examine **runtime problems**: job state/exit, current stderr/fatal or runtime message, actual startup/loading failure, progress in simulator UTC date and time, stalls/errors, output/write failures, missing restart/input and resource failures. A job that completed during the interval must be verified on completion rather than assumed healthy. Report new problems as soon as they are confirmed; don't pollute the check with unrelated historical failures.
+
+Example checks: redact secrets before including any error excerpt; actual stdout may be in configured path rather than the defaults below.
 
 ```bash
+date -u +%s
 squeue -h -j "$ID" -o '%i|%u|%j|%P|%T|%M|%D|%C|%R|%S|%E'
 sacct -X -j "$ID" -n -o JobID,JobName,Partition,State,ExitCode,Elapsed,Start,End,NodeList
-cd "$NEW_RUN_DIR"
-ls -l --time-style=long-iso "$ID.err" "$ID.out" log
-wc -c "$ID.err" "$ID.out"
-tail -n 25 "$ID.err"
-tail -n 25 log
-grep -a -- '---> DATE:' log | tail -n 3
+cd "$VERIFIED_JOB_WORKDIR"
+ls -l --time-style=long-iso <ACTUAL_SLURM_STDOUT> <ACTUAL_SLURM_STDERR> <ACTUAL_MODEL_LOG>
+wc -c <ACTUAL_SLURM_STDERR> <ACTUAL_SLURM_STDOUT>
+tail -n 25 <ACTUAL_SLURM_STDERR>
+tail -n 25 <ACTUAL_MODEL_LOG>
+grep -a -- '---> DATE:' <ACTUAL_MODEL_LOG> | tail -n 3
 ```
+
+Use sufficient tool timeout or separate calls for the fast/later stages; don't lose already scheduled timing or get blocked for 30 seconds when a clear failure is already observed. The wait is not proof the process stopped. If SSH dropped, it may still run: inspect first, never replay submission. Intermediate reporting language must be honest: at 5 seconds no detected errors means only the quick check passed; at 30 seconds RUNNING means it has begun progressing, not finished successfully. Delay local modification-log generation until verified normal completion (Phase 7).
 
 Interpret literally in `squeue`/`sacct`:
 
-- **PENDING** — not running yet; report reason/resource constraints, don't say completed or silently change resources/resubmit.
-- **RUNNING** — report allocation and current date, verify no fatal stderr, confirm progress across checks. It is not final success; notify that post-success logging is pending.
-- **COMPLETED** — inspect scheduler state/exit code, clean/no fatal stderr, actual normal ending and artifacts before calling success. Post-success log work follows. Buffered stdout or output not due yet is not automatically a crash; check requested frequency/time.
-- **FAILED/CANCELLED/TIMEOUT or nonzero exit** (may appear as `46:0` or `11:0`) — check `sacct`, `.err` backtrace (`SIGSEGV`, `forrtl` etc.), main log and flags (`FATAL`, `error termination`) and last timestamps. Report evidence and options, ask before edits/new submission. Preserve prior evidence; an authorized fix is a separate change/try with a new job ID.
+- **PENDING** — not running yet; explain reason/constraints, don't say completed or silently change resources/resubmit.
+- **RUNNING** — report allocation and current simulated time; verify no fatal errors, confirm progress across timing observations. Compute an ETA and tell user when both run start and progress evidence are available (below); otherwise report what is unknown. The local successful-run log remains pending.
+- **COMPLETED** — verify scheduler state/exit `0:0`, no fatal stderr/runtime error, normal model ending and requested artifacts before calling success. Buffered stdout or an output not yet due is not automatically a crash; check requested frequency/time. Once attained, run actual finish time is the completed result (not an ETA) and proceed to Phase 7.
+- **FAILED/CANCELLED/TIMEOUT or nonzero exit** (may appear as `46:0` or `11:0`) — read `sacct`, `.err`/runtime stderr traceback (`SIGSEGV`, `forrtl` etc.), main log flags (`FATAL`, `error termination`) and last timestamps. Report evidence and options immediately; default no automatic edit or resubmission. Prior failure evidence must remain; authorized repair gets separate change/try records and new job ID.
+
+**Estimate finish time only from observed progress, in the user's language.** “RUNNING” alone is insufficient. First tally/confirm remaining simulated time `R` from the start, configured exclusive end and actual last-completed simulated timestamp in the startup/runtime log. Be explicit about incomplete heartbeat intervals and planner wording; do not turn requested/config total into actual completed time. Use at least **two distinct simulated timestamps with distinct measured UTC observation times**, in a stable progress-producing stage; the short first check often has insufficient progress, so don't fabricate an ETA from scheduler “RUNNING” status. If two observations are not available yet, report that the ETA is currently unavailable and check at the next natural progress checkpoint. When the requested submission check is the 5-second and 30-second pair, the exact ETA can instead be given with the 30-second report (if dates advanced) or after another scheduled observation, not by delaying the required status report to accumulate timing data. Define removed startup overhead carefully by the observation anchor (e.g. progress advancing `d` simulated seconds per stable measured `dt` elapsed seconds between two UTC observations). Do not divide by CPU time/scheduler elapsed if measuring from an earlier job start with unmet startup overhead.
+
+```text
+Observed throughput = Δ simulated time / Δ observed wall time  (same units)
+Remaining time ≈ R / observed throughput
+Estimated finish (UTC) ≈ final observation UTC + measured overhead + R / observed throughput
+```
+
+Exclude queue wait and non-running gaps from the throughput interval; if job starts later, use its actual scheduling start and last completed date/time to expose startup overhead. For a running job, retained startup overhead up to the first progress observation already consumed part of total wall time: estimating from its last progress point adds remaining work; estimating from scheduling start includes a measured or reasonably bounded allowance for initialization/IO. Add any known, evidence-based systematic paused periods separately and do not blindly subtract a similar benchmark's speed as if it were this job. If only submission time is known and no separated queue start, don't give false precision. PENDING/inactive jobs may have resource/hold time; show its queue status rather than inventing a stable runtime. Save numeric source timestamps, measured elapsed, progress numerator/denominator and calculation basis for the final report.
+
+Report the ETA as a **UTC timestamp plus user's local timezone where practical** (or the explicit UTC instant and unambiguous relative estimate), with a range when startup, heterogeneous load, a long pause, output bursts or few samples make it uncertain. State it is an estimate with observed speed, not a promised completion time. Very short samples have wider uncertainty, a stall or stalled progress invalidates extrapolation, and a clear error cancels/revises it. If the run is already complete use actual time; if PENDING unable to estimate clearly say why and next check. Do not fabricate minutes/seconds or silently assume nominal throughput from another experiment.
 
 ## Phase 7 — Post-success local modification log and user confirmation
 
@@ -230,7 +261,7 @@ Interpret literally in `squeue`/`sacct`:
 
 Write the final run log and evidence only after the requested run passes the success checks above. Never resubmit or continue the simulation just to create/collect this log. An ongoing or failed run is not “successfully archived with the final record”. On a language-neutral successful retrieval, communications still use the user's language.
 
-**Local** means the user's machine/workspace that initiated this task, not automatically the SSH host. Default to a new dedicated directory in the current workspace named for the run/job to avoid collisions (for example `<task-workspace>/modification-logs/<run-id>/` is only a naming pattern). Use a user-specified destination/overwrite scope if authorized; inspect first and ask before replacing existing artifacts. Never include passwords, secret-bearing configuration/auth environments, `.ssh` or personal keys. Keep all scientific/numerical/runtime parameters (including actual paths as requested evidence), except only credential fields. Missing Git does not waive this archive.
+**Local** here has one narrow meaning: the final, post-success evidence archive on the user's machine that initiated this task. It is not execution of GEOS-Chem and is not selected by searching that machine for model files. Before writing the archive, show the proposed archive path and ask the user to confirm its destination and whether a new directory may be created; no search-placeholder workspace path is chosen automatically. Use the authorized destination without overwriting, create only the agreed new package, and redact any credential references. Never include passwords, private keys, profiles, auth-cache environments, `.ssh` or personal keys. Preserve scientific/numerical/runtime parameters (including actual remote paths as evidence). Missing Git does not waive this archive.
 
 ### 7.2 Complete parameter and change records
 
@@ -285,6 +316,6 @@ For Chinese requests, use the equivalent clear Chinese confirmation sentence, li
 
 ### 7.5 Concise final report
 
-Include new run path as this run's actual fact (never put it in generic skill templates), mechanism/met/grid/levels/dates, initial Restart provenance/time calibration, **selected and actually applied periodic Restart interval**, relevant diagnosis edits and CMake result; jobname/ID, allocation and requested vs observed status, last timestamp/output and time. While still RUNNING, explicitly state what remains to check. After success include local log link, validation/coverage and confirmation request in the user's language. Keep secrets out of all artifacts and messages.
+Include new run path as this run's actual fact (never put it in generic skill templates), mechanism/met/grid/levels/dates, initial Restart provenance/time calibration, **selected and actually applied periodic Restart interval**, relevant diagnosis edits and CMake result; jobname/ID, allocation and requested vs observed status, last timestamp/output and time. For a queued, failed or running job, explicitly give the 5-second quick-check result if available (confirmation only, with no detected error means it passed that check only), then the 30-second runtime check status or why it wasn't reached (e.g. confirmed error ended monitoring). For a started job without completion evidence, give observed progress and the measured ETA (timestamp with timezone and estimate range), or explain the measurement is unavailable if RUNNING alone. Use actual completion time after success, not an invented ETA. While still RUNNING, explicitly state what remains to check. After success include local log link, validation/coverage and confirmation request in the user's language. Keep secrets out of all artifacts and messages.
 
-See [troubleshooting reference](references/troubleshooting.md) for diagnosis. The [Slurm skeleton](templates/slurm.sh.tmpl) is optional.
+See the [login profile example](templates/ssh-login.example.json), [troubleshooting reference](references/troubleshooting.md), and optional [Slurm skeleton](templates/slurm.sh.tmpl). The login example is a local handoff form, not a file to upload to the server or repository.
