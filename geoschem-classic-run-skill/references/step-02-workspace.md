@@ -4,27 +4,48 @@
 
 ## 进入本步的前提
 
-第 1 步 SSH 已连接并获用户确认完成（或用户在本次启用中明确指定使用其刚确认的连接）。
+第 1 步已完成：SSH 连接成功，已向用户返回服务器当前登录路径和该目录的 `ls` 结果，并获用户确认完成。
 
 ## 本步细则
 
-本步只确认服务器上的工作边界、目标目录和目录创建权限，**不创建目录，也不查找 GEOS-Chem**。沿用“一次只问一个当前未解决问题”的方式，依次解决两项：
+本步只确认服务器上的工作区边界、目标目录和目录创建权限，**不创建目录，也不查找 GEOS-Chem**。
 
-  2. **Working scope:** Once the preceding step is resolved, ask only: “Which absolute server path is the authorized workspace boundary for this run?” If an example is needed, show a placeholder path with `<remote-work-root>`, never a guessed existing server directory. Do not yet survey inside it or propose a working root as if chosen. Show the scope for confirmation.
-  3. **Existing/new directory and creation permission:** Ask only about the exact target: “Which existing directory should I use, or which full path do you allow me to create, if it does not yet exist?” Ask separately for creation permission if a new path is given but creation was not explicitly authorized. For example, a reply “use a new directory” does not itself authorize a proposed name: show that full path and request permission in the following single question. Local archive creation follows the same single-step gate when its destination must be chosen. Do not create folders or files to store a reply or begin initialization.
+### 1. 接受任意形式的目录描述，不要求用户输入绝对路径
 
-第 2 项若用户只回答“用新目录”或只给了目录名，先展示拟用的完整绝对路径，再单独问一句是否允许创建该完整路径（以及是否允许必要的中间父目录）。只读检查授权、登录授权都不等于建目录授权。
+用户可以用以下任意一种方式回答，**严禁以“请提供绝对路径”为由拒绝或卡住**：
 
-- **Paths belong to the user.** After read-only checks allowed within the confirmed scope (for example `id`, `pwd`, `$HOME`, `df -h`), show what the server reports **without selecting it as the working root**. Ask the user to choose an absolute remote experiment root or reference run for this task; offer only an example per your user's language: «请确认这台服务器上用于本次 GEOS-Chem 的工作根目录或参考运行目录（绝对路径）。如果希望我用一个候选目录，可以先与您确认权限范围；在您确认之前我不会选定该目录，也不会在服务器上搜索源码或写入文件。» Do not infer consent from `$HOME`, a default directory or a plausible example. The same confirmation applies to any new working/run/build/output or reference path. Before using a write target, show the full path and what it is; obtain approval for that path. Candidate paths, relative directory names and an existing `CodeDir` link are not a substitute for approval of the intended location. **登录成功或只读查看不能代替路径选择。**
+- 绝对路径，如 `/data/user/gc`；
+- 相对路径，如 `./geoschem`、`work/2013_hg`、`..`；
+- 单个目录名或第 1 步 `ls` 结果中的名称/序号，如 `model-runs`、`刚才第 3 个目录`；
+- 模糊的自然语言描述，如 `我家目录下做汞模拟的那个文件夹`、`登录目录里的实验目录`、`home 下面那个 runs 文件夹`。
 
-After this activation's login method and working scope are confirmed, read-only identity/resource checks may run on the server (for example `df -h`), along with bounded inspection inside that confirmed scope (including `pwd`/`$HOME` there). These describe the connection; they do **not** confirm an experiment root or permission to create folders. Even if the user asked for login using an environment or session helper, that approval covers authentication only, not choosing or creating any path. The following inspection and `createRunDir.sh` commands are remote commands, not operations of the local login shell.
+提示用户时直接用宽松表述，并带上括号说明，例如：«请告诉我这次的工作区在哪里（GEOS-Chem 模型位置）。可以写相对路径、目录名、列表序号，或者直接描述位置（比如“登录目录下那个放模型的文件夹”）；我会先在服务器上找到并跟你确认具体位置。»
 
-本步允许的远程只读核实仅限：对用户刚给出的具体边界或具体候选路径做存在性/权限检查（如 `test -d`、`ls -ld` 针对该命名路径）和磁盘空间 `df -h`。**禁止**在本步用 `find` 或遍历搜索 `createRunDir.sh`、`geoschem_config.yml`、`GCClassic` 或本地/远程模型安装；模型查找属于第 3 步。候选路径只可列出供用户选择，用户未确认前不得采用。
+### 2. 在服务器上解析或匹配候选（只读），让用户确认而不是重输路径
+
+- **相对路径/目录名/序号**：默认以第 1 步返回的**服务器登录目录（远程 `pwd` 结果）**为基准解析；若用户指定了别的基准（如“家目录下”），以该基准为准。用安全的 shell 引号引用用户输入（不要 `eval` 原始用户字符串），通过远程只读子 shell 解析，例如：`cd -- '<基准目录>' && cd -- '<相对路径>' && pwd -P`。
+- **尚不存在的新目录**：解析它已存在的最近父目录（`cd -- '<父目录>' && pwd -P`），再拼上剩余的目录名得到拟建完整路径；**本步绝不执行 `mkdir`**。
+- **模糊描述**：优先在第 1 步已经返回给用户的 `ls` 名称中匹配；若需要缩小范围，只在登录目录（或用户明确提到的某个具体父目录）里做有界的只读名称查看（如 `ls -1`、`ls -d -- */`）来找出候选，**不做递归查找，不查找 GEOS-Chem 模型文件**。
+- **把解析结果交回用户确认**：
+  - 只匹配到一个明确目标时，向用户展示解析出的完整绝对路径（和必要的简短现场信息），问用户“是这里吗？”，用户回复“对/是/可以”即可。
+  - 匹配到多个候选时，列出编号清单（序号 + 名称 + 完整路径），请用户直接回序号或名称；用户不需要输入绝对路径。
+  - 一个也没匹配到时，如实说明在哪些位置查过，再问一个简短的澄清问题，不要自行猜一个目录当作已确认。
+
+### 3. 依次确认两项（通常一次只问一项，用户主动一起回答也可）
+
+1. **工作区边界（Working scope）**：用上面的宽松问法问用户工作区在哪里（提示语中明确带上括号说明“（GEOS-Chem 模型位置）”），例如：«这次的工作区（GEOS-Chem 模型位置）用哪个目录？直接给路径、名称、序号或描述都行。» 在服务器上解析后展示具体路径，等用户确认。未确认边界前，不把 `$HOME`、`pwd` 或任何候选目录当成已选定的工作区。
+2. **已有或新建目标目录及创建权限（Existing/new directory and creation permission）**：问用户想使用哪个已有目录，还是想新建哪个目录（同样接受相对路径或模糊描述）。若用户只回答“用新目录”或只给了模糊名字：
+   - 先解析并展示你拟使用的**完整绝对路径**（含必要的中间父目录路径）；
+   - 再单独问一句是否允许按该路径创建，用户明确确认即算获得许可（用户只需确认你展示的路径，不必亲手敲绝对路径）。
+   - 只读检查授权和登录授权不等于建目录授权。成功后本地归档路径将来也遵循“用户给任意描述、助手展示路径、用户确认”的方式。
+
+本步允许的远程只读命令仅限解析与核实：`cd ... && pwd -P`（子 shell 内执行，不改变后续会话状态）、`test -d`、`ls -ld`、对用户指出的目录做非递归 `ls -1`/`ls -d -- */` 以及磁盘空间 `df -h`。**禁止**在本步用 `find` 或遍历搜索 `createRunDir.sh`、`geoschem_config.yml`、`GCClassic` 或本地/远程模型安装；模型查找属于第 3 步。禁止在本机（Windows 工作目录）解析这些相对路径或执行任何本地目录检查——所有路径解析都在用户指定的远程服务器上进行。
 
 ## 完成判定与交接（必须满足后才进入下一步）
 
-- 用户已明确确认：① 本次授权的远程工作区绝对路径边界；② 要使用的已有目录的精确完整路径，或允许创建的精确完整新路径；③ 若为新路径，已明确授权创建该路径（仅给路径名或同意父目录不算）。
-- 本步没有创建任何本地或远程目录/文件，没有开始 GEOS-Chem 搜索。
-- 报告“第 2 步工作区与目录授权已确认”，指出下一步是“3 寻找 GEOS-Chem”。等用户确认后，下一轮先用 `read` 读 `references/step-03-find-geoschem.md`。
+- 用户已用任意形式（绝对/相对路径、目录名、序号或模糊描述）表达了工作区边界和目标目录；你已在远程服务器上把二者解析为具体完整路径，并展示给用户获得明确确认（用户回复“对/第 N 个/就用这个”等明确确认即可）。
+- 若目标为新建目录，用户已对展示的完整拟建路径明确授权创建；**本步仍未实际创建任何本地或远程目录/文件**（实际创建留到第 3 步）。
+- 未做 GEOS-Chem 模型搜索、未搜索本机模型/环境，未读取 `step-03-find-geoschem.md`。
+- 报告已确认的工作区边界路径、目标目录路径及创建权限状态，指出下一步是“3 寻找 GEOS-Chem”。等用户确认本步完成或明确说“继续/下一步”后，下一轮先用 `read` 读 `references/step-03-find-geoschem.md`。
 
-交接汇报格式（使用用户当前语言）：明确写出 `当前步骤：2/8 确认工作区`、本步已核实的证据、仍待确认的事项，以及下一步名称。未满足完成判定或未取得下一步许可时停在本步，不要提前读取或执行下一步。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
+交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：2/8 确认工作区` 及本步已核实的证据、完成状态和仍待解决的事项；② `下一步将要做什么`：下一步是 **3 寻找 GEOS-Chem**。它将会做：在已确认的工作区内定向查找 GEOS-Chem Classic 源码、输入数据、参考运行、编译器/库和调度器并报告确切路径；若需要且已获路径授权，运行 `createRunDir.sh` 准备运行目录。 需要你确认或提供：确认找到的源码/数据/工具链路径和拟用的运行目录；若还有未批准的父目录或新目录，确认其创建许可。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成，则写清本步还差什么，并说明完成本步后将进入的下一步动作（仍须先完成本步并获你确认）。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。

@@ -10,7 +10,7 @@
 
 在本步把 `$START_DIR` 设为用户在第 2 步确认的远程工作区边界（或该边界内用户指定的参考根目录）。所有搜索和读取只在这个远程范围内进行，不越界到未批准的父目录/兄弟目录，更不回到本机搜索。
 
-After the user confirms an absolute remote path, read-only inspection may search only that user-designated root/reference and its subdirectories (not a parent or sibling that was not approved, and never a local workspace or unrestricted `/`). Report a shortlist with exact remote paths and ask the user to select a candidate when the target is not already specified:
+After the user confirms the resolved remote workspace path (from step 2), read-only inspection may search only that user-confirmed root/reference and its subdirectories (not a parent or sibling that was not approved, and never a local workspace or unrestricted `/`). Report a shortlist with exact remote paths and ask the user to select a candidate when the target is not already specified:
 
 ```bash
 find "$START_DIR" -maxdepth 4 \( -name createRunDir.sh -o -name geoschem_config.yml -o -name HISTORY.rc -o -name HEMCO_Config.rc \) -print
@@ -46,4 +46,4 @@ When the user has reached the authorized directory setup, in the confirmed remot
 - 目标运行目录已确定：要么是用户确认使用的已有目录（已核实），要么是经明确授权并已验证创建的新独立运行目录；未改动参考运行或共享源码。
 - 未做源码修改（第 4 步）、未编译（第 5 步）。汇报后等用户确认进入第 4 步，再用 `read` 读 `references/step-04-edit-source.md`。
 
-交接汇报格式（使用用户当前语言）：明确写出 `当前步骤：3/8 寻找 GEOS-Chem`、本步已核实的证据、仍待确认的事项，以及下一步名称。未满足完成判定或未取得下一步许可时停在本步，不要提前读取或执行下一步。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
+交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：3/8 寻找 GEOS-Chem` 及本步已核实的证据、完成状态和仍待解决的事项；② `下一步将要做什么`：下一步是 **4 修改源代码**。它将会做：核对目标源码副本（含 `CodeDir` 链接指向与是否共享），与你确认是否需要改源码；如需改动，列出具体文件、范围和理由，只在授权的新隔离副本做最小修改并保留前后证据（无需改动则记录 0 处修改）。 需要你确认或提供：说明要修复或定制的目标，确认拟改文件清单与范围，或确认“无需修改源码”。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成，则写清本步还差什么，并说明完成本步后将进入的下一步动作（仍须先完成本步并获你确认）。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。

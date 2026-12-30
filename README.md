@@ -13,13 +13,13 @@
 本技能采用**文件层面的弱分步**：主文件 [SKILL.md](geoschem-classic-run-skill/SKILL.md) 只保留全局安全规则、步骤顺序和文件索引（约 9 KB，避免超长截断），各步技术细则放在独立的 `references/step-0N-*.md` 文件中。
 
 - **进入第 N 步前才读取该步文件**：使用 `read` 工具读取当前步骤文件；`read` 读取文本文件不会触发工具结果中段裁剪。不预读后续步骤文件，不用 `skill` 工具重复加载，也不靠旧任务记忆替代当前步骤文件。
-- **先确认前一步完成，再执行下一步**：前一步完成判定未满足或未获用户确认时，不读取下一步文件，也不执行下一步的命令、修改或写入。每步结束汇报 `当前步骤：N/8 <步骤名>` 和已核实证据，暂停等用户确认完成或回复“继续/下一步”。
+- **先确认前一步完成，再执行下一步**：前一步完成判定未满足或未获用户确认时，不读取下一步文件，也不执行下一步的命令、修改或写入。每步执行后汇报 `当前步骤：N/8 <步骤名>` 和已核实证据，并用“下一步将要做什么”说明下一步的具体动作与需要用户确认的事项，然后暂停等用户确认完成或回复“继续/下一步”。
 - **排障不越级**：只有当前步骤发生实际错误时才按需用 `read` 读取 [troubleshooting.md](geoschem-classic-run-skill/references/troubleshooting.md)，诊断过程不改变步骤顺序。
 
 | 步骤 | 当前步骤文件 | 本步做什么 | 完成判定（满足并确认后才读下一步文件） |
 |---|---|---|---|
-| **1. 连接服务器** | [step-01-connect.md](geoschem-classic-run-skill/references/step-01-connect.md) | 单独问服务器与 SSH 登录方式；可选私有登录范例交接；建立 SSH 并在远程核实 `id; hostname`。不查本机环境或模型。 | SSH 在本次启用中连接成功、服务器身份确认、未搜索本机；用户确认后继续。 |
-| **2. 确认工作区** | [step-02-workspace.md](geoschem-classic-run-skill/references/step-02-workspace.md) | 逐个问题确认远程工作区绝对路径边界、已有目录或精确新目录路径及显式创建权限。本步零写入、不搜 GEOS-Chem。 | 工作边界、目标目录和（如新建）创建权限均明确获用户确认。 |
+| **1. 连接服务器** | [step-01-connect.md](geoschem-classic-run-skill/references/step-01-connect.md) | 单独问服务器与 SSH 登录方式；可选私有登录范例交接；建立 SSH 后立即在远程执行 `pwd; ls`，返回登录路径与该目录 `ls` 原样结果。不查本机环境或模型。 | 已返回服务器登录路径与完整 `ls` 结果，SSH 身份确认、未搜索本机、未替用户选工作区；用户确认后继续。 |
+| **2. 确认工作区** | [step-02-workspace.md](geoschem-classic-run-skill/references/step-02-workspace.md) | 逐个问题确认工作区与目录。接受绝对/相对路径、目录名、列表序号或模糊描述；助手在服务器上只读解析/匹配候选并展示完整路径。本步零写入、不搜 GEOS-Chem。 | 用户已用任意形式表达并由助手解析出具体路径，用户对解析出的工作边界、目标目录及（如新建）创建权限明确确认（回“对/第 N 个”即可）。 |
 | **3. 寻找 GEOS-Chem** | [step-03-find-geoschem.md](geoschem-classic-run-skill/references/step-03-find-geoschem.md) | 仅在已确认范围内定向查找 Classic 源码、数据、参考运行、工具链与调度器；必要时对已授权路径运行 `createRunDir.sh`。 | 精确源码/数据/工具链路径和运行目录已报告并核实，未改源码、未编译。 |
 | **4. 修改源代码** | [step-04-edit-source.md](geoschem-classic-run-skill/references/step-04-edit-source.md) | 只修改明确授权的新隔离源码副本并保留前后证据；无需改动时明确记录 0 处源码修改。 | 源码状态定型（已核对改动或已确认零改动）并获用户确认。 |
 | **5. 编译** | [step-05-compile.md](geoschem-classic-run-skill/references/step-05-compile.md) | 在获准的独立 build 中核对编译器/库，配置、编译、安装并检查可执行文件与动态库。 | 各编译步骤退出码、`gcclassic` 可执行性与 `ldd` 检查通过，用户确认继续。 |
@@ -29,7 +29,7 @@
 
 ### 远程初始化的逐项确认
 
-每次新启用都重新确认登录，即使之前用过同一台服务器。初始化阶段通常一次只问一个尚未解决的问题：先问登录方式（第 1 步），登录后再依次问远程工作区绝对路径边界、已有目录或精确新建路径与创建许可（第 2 步）。如果用户在一条回复里主动给出多项明确答案，直接核对采用，不重复追问；如果只说了“新建目录”或只给名字，展示拟用完整路径后单独确认创建许可。
+每次新启用都重新确认登录，即使之前用过同一台服务器。初始化阶段通常一次只问一个尚未解决的问题：先问登录方式（第 1 步），登录后再依次确认工作区（提示中注明“GEOS-Chem 模型位置”）、目标目录与创建许可（第 2 步）。**第 2 步不强制用户输入绝对路径**：接受相对路径、目录名、`ls` 序号或模糊描述，由助手以第 1 步登录目录（或用户指定的基准）为基准在服务器上只读解析/匹配候选，展示具体完整路径供用户确认（用户只需回“对”“第几个”）。新建目录在用户确认助手展示的路径后才算获得创建授权，但仍留到第 3 步才实际创建。如果用户在一条回复里主动给出多项明确答案，直接核对采用，不重复追问。
 
 ## 远程运行与安全边界
 
@@ -95,13 +95,13 @@ It is not a one-click launcher and bundles no model source code, input data, rea
 This skill uses **file-level weak stepwise loading**. [SKILL.md](geoschem-classic-run-skill/SKILL.md) keeps only global safety rules, step order and the step index (about 9 KB, avoiding oversized-result truncation). Detailed procedures live in separate `references/step-0N-*.md` files.
 
 - **Read only the current step file at step entry:** use the `read` tool on that step's file. Reading with `read` is not subject to middle truncation of large tool results. Do not preload later step files, re-invoke the `skill` tool, or substitute remembered text from an older task.
-- **Confirm the previous step before executing the next:** while a previous step's completion gate is unmet or unconfirmed, do not read the next step file or execute the next step's commands, edits or writes. End each step with `当前步骤：N/8 <step>` and verified evidence, then pause for the user to confirm completion or say to continue.
+- **Confirm the previous step before executing the next:** while a previous step's completion gate is unmet or unconfirmed, do not read the next step file or execute the next step's commands, edits or writes. After each step's execution, report `当前步骤：N/8 <step>` and verified evidence, explain **what the next step will do** (concrete actions and what user confirmation it needs), then pause for the user to confirm completion or say to continue.
 - **Troubleshooting never reorders the workflow:** read [troubleshooting.md](geoschem-classic-run-skill/references/troubleshooting.md) with `read` (optionally by line range) only when a concrete error occurs in the current step.
 
 | Step | Step file | Scope of this step | Completion gate (then read the next step file after confirmation) |
 |---|---|---|---|
-| **1. Connect to the server** | [step-01-connect.md](geoschem-classic-run-skill/references/step-01-connect.md) | Ask server and SSH login method in one prompt; optional private login-file handoff; connect and verify remote `id; hostname`. No local environment or model search. | SSH connected in this activation, server identity confirmed, nothing local searched; user confirms. |
-| **2. Confirm the workspace** | [step-02-workspace.md](geoschem-classic-run-skill/references/step-02-workspace.md) | One question at a time for absolute remote workspace boundary, existing or exact new directory path, and explicit creation permission. Zero writes and no GEOS-Chem search in this step. | Workspace boundary, target directory and (if new) creation permission explicitly confirmed. |
+| **1. Connect to the server** | [step-01-connect.md](geoschem-classic-run-skill/references/step-01-connect.md) | Ask server and SSH login method in one prompt; optional private login-file handoff; connect and immediately run remote `pwd; ls` to return the login path and raw `ls` output. No local environment or model search. | Login path and full `ls` output returned, server identity confirmed, nothing local searched, workspace not preselected; user confirms. |
+| **2. Confirm the workspace** | [step-02-workspace.md](geoschem-classic-run-skill/references/step-02-workspace.md) | One question at a time for workspace and target directory. Accepts absolute/relative paths, directory names, list indices or vague descriptions; agent resolves or matches candidates read-only on the server and shows the full path. Zero writes and no GEOS-Chem search here. | User expressed intent in any form and explicitly confirmed the agent-resolved full paths for workspace boundary, target directory and (if new) creation permission (a simple "yes / #N" suffices). |
 | **3. Find GEOS-Chem** | [step-03-find-geoschem.md](geoschem-classic-run-skill/references/step-03-find-geoschem.md) | Search only the confirmed remote scope for Classic sources, data, reference runs, toolchain and scheduler. Run `createRunDir.sh` only for an explicitly approved path. | Exact source/data/toolchain paths and run directory verified and reported; no source edit or compile. |
 | **4. Modify source code** | [step-04-edit-source.md](geoschem-classic-run-skill/references/step-04-edit-source.md) | Edit only an explicitly authorized isolated source copy with before/after evidence; or record zero edits when none are needed. | Source state settled (verified edits or confirmed zero-edit state) and confirmed by the user. |
 | **5. Compile** | [step-05-compile.md](geoschem-classic-run-skill/references/step-05-compile.md) | In an authorized independent build directory, verify compilers/libraries, configure, compile, install, and check executable/linkage. | Exit codes, executable bit and `ldd` checks pass; user confirms moving to parameter setup. |
@@ -111,7 +111,7 @@ This skill uses **file-level weak stepwise loading**. [SKILL.md](geoschem-classi
 
 ### Fresh-activation confirmations, one item at a time
 
-Every new activation confirms login again, even for a previously used server. During initialization ask one unresolved item at a time: login method (step 1), then after login the absolute remote workspace boundary and the existing or exact new target directory with creation permission (step 2). If the user voluntarily supplies several explicit decisions in one reply, use them without re-asking. If they only say "new directory" or give a bare name, show the complete proposed path and separately confirm permission to create it.
+Every new activation confirms login again, even for a previously used server. During initialization ask one unresolved item at a time: login method (step 1), then after login the workspace and target directory with creation permission (step 2). **Step 2 never forces the user to type an absolute path:** it accepts relative paths, directory names, `ls` list indices or vague descriptions. The agent resolves or matches them read-only on the server (default base: the step-1 login directory, or a user-named base), shows the resolved full path, and the user confirms with a simple reply such as "yes" or "#2". For a new directory, creation permission is granted when the user confirms the agent-shown path, but creation itself is still deferred to step 3. If the user voluntarily supplies several explicit decisions in one reply, use them without re-asking.
 
 ## Remote execution and safeguards
 
