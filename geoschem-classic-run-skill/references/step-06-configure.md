@@ -10,6 +10,12 @@
 
 Only configure at its ordered step from user decisions and verified template/data. Read relevant blocks completely, make minimal precise edits with readback (prefer a temporary file and atomic rename); re-read before changing again. Do not alter a reference/global toolkit to make the new run work. If an authorized change alters later behavior, record the new event rather than erasing previous values.
 
+### 在本步向用户确认方案中归第6步的参数配置项
+
+如果用户启动时已有方案，第3步实施表已逐项研判并列出归第6步的需求（如日期/气象/固定年份气象机制/输出诊断/HEMCO开关/Restart/周期Restart等）。本步开始配置前，把这些需求逐项映射为本版本当前模板/配置模式中**确实存在的字段和拟改值**（写明文件、字段、当前值/继承值、目标值、预期结果、依赖/限制），向用户展示并取得本步的明确确认后再写入。即使具体数值在启动方案中已经给出，也要在本步按已验证的现场字段落地并确认执行清单后再修改；已明确的值不必重新讨论，但不可未经本步确认直接写。
+
+**参数可实现的绝不改源码**：若某项可通过本步已有参数/配置实现，就在本步配置，不改源代码。若核对时发现某需求在第3步被误判为纯配置、实际必须改源代码，立即暂停：不编辑源代码、不擅自扩大本步改动，把证据与原因告知用户并返回第3步更新实施表；若需要改码，须按第4步再次向用户确认具体方案。对第3步未覆盖的新增需求同样先判明归属再行动。
+
 先核对本步需要的用户输入来源（只列当前步骤仍缺的项目，不一次抛长问卷；周期 Restart 间隔必须单独问并等待回答）：
 
 | Item | Where it comes from |
@@ -70,7 +76,7 @@ ncdump -h "$NEW_RESTART_COPY" | sed -n '/time:units/p'
 
 ### 周期 Restart 间隔必须询问并等待用户选择
 
-For “same as before”, verify from the live reference and record only differences requested now. This scientific-settings shortcut never authorizes automatic SSH reuse, a remote working root, a new folder or a local archive destination. Confirm scientific choices you cannot infer. **Regardless of prior settings, ask the user which periodic Restart interval to use for this new simulation**; do not infer it from a default `End`, a general diagnostic frequency or another experiment.
+For “same as before”, verify from the live reference and record only differences requested now. This scientific-settings shortcut never authorizes automatic SSH reuse, a remote working root, a new folder or a new local log/evidence destination. Confirm scientific choices you cannot infer. **Regardless of prior settings, ask the user which periodic Restart interval to use for this new simulation**; do not infer it from a default `End`, a general diagnostic frequency or another experiment.
 
 Before finalizing step 6 settings, ask a numbered question in the **user's language**. For English, e.g.:
 
@@ -88,11 +94,24 @@ Use the same options in Chinese for Chinese users. Absence of an answer is not p
 
 本步只配置和读回校验运行参数文件，不生成提交动作，不运行 `sbatch`；Slurm 脚本准备与提交属于第 7 步。
 
+### 持续日志：记录每个参数文件的修改过程
+
+对你在本步实际写入、编辑、临时替换或复制修改的**每个文件**（如 `geoschem_config.yml`、`HISTORY.rc`、`HEMCO_Config.rc`、自定义参数文件、初始 Restart 副本、`ncatted` 修改的 NetCDF 时间属性等），立即按事件追加到用户批准的持续日志：
+- 文件路径（remote scope）、操作类型与命令/工具、修改原因、用户授权/选择依据；
+- 修改前状态：`-`/不存在、SHA-256、完整旧内容或对应旧字段值；对 Restart NetCDF 记修改前属性/元数据；
+- 修改过程：临时文件→改后读回→原子替换/原地 `ncatted` 等每一中间步骤及每次中间编辑事件（多次修改逐次追加，不覆盖旧记录）；
+- 修改后状态：新值/完整新内容、大小、SHA-256、重新读取验证；若校验失败或命令失败如实记录错误、实际状态及恢复/暂停情况；
+- 记录用户对周期 Restart 间隔的明确选择及每项科学参数的实际取值/来源。若本步最终未修改任何文件，也明确追加“0 个文件改动”及只读核对结果，不得省略不写。
+
+日志写入并读回成功是本步完成的一部分。
+
 ## 完成判定与交接（必须满足后才进入下一步）
 
 - 机制、气象、网格、分辨率、层数、起止时间（含排他结束边界）、数据根目录、HEMCO 输入/排放开关均已读回核对，符合用户目标。
 - 初始 Restart 文件与内部 `time:units` 时间原点匹配；若改了新副本时间元数据，已验证数组值不变并有哈希/属性证据。
 - 周期 Restart 间隔已由用户明确选择（或用户明确选择只写末尾），`.frequency`/`.duration` 成对一致且语法经当前版本核实；自定义 Hg 干沉降诊断字段（如适用）已对照源码核实。
+- 第3步实施表中分配给第6步的每项需求已映射为具体配置字段/拟改值，并在本步修改前向用户展示确认后执行；凡参数/配置可实现的均未改动源代码；如发现需源码改动已暂停并回第3步重新研判确认。
+- 已将本步每个文件的修改前/过程/修改后、哈希、参数与用户决定追加到持续日志并读回确认（无改动则已明确记 0 改动）。
 - 向用户汇总第 6 步最终参数，等用户明确确认后再用 `read` 读 `references/step-07-submit.md`。
 
 交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：6/8 配置参数` 及本步已核实的证据、完成状态和仍待解决的事项；② `下一步将要做什么`：下一步是 **7 提交作业**。它将会做：在运行目录核对或准备 Slurm 脚本并核对作业名、分区、节点/核数/内存/时长等资源；请求你对这份脚本和资源的明确提交许可，获准后只执行一次 `sbatch --parsable` 并同时记录 UTC 时间锚点 `T0`。 需要你确认或提供：审阅脚本与资源，明确给出提交许可（本步不会未经你许可就提交）。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成，则写清本步还差什么，并说明完成本步后将进入的下一步动作（仍须先完成本步并获你确认）。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
