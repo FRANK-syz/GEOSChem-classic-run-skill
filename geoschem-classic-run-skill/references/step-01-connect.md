@@ -1,47 +1,90 @@
-# Step 1/8 — 连接服务器 (Connect to the server)
+# Step 1/7 — 连接服务器 (Connect to the server)
 
-> 文件定位：本文件只服务第 1 步（序列起点）。本步完成并通过交接确认前，不要读取后续步骤文件，也不要执行后续步骤的动作。
+> 文件定位：本文件只服务第 1 步（序列起点）。本步按规则完成后，只有“有效本地记忆自动复用登录”分支可在同一次激活中直接读取 `step-02-workspace.md`；其他情况须等用户确认本步完成或明确回复“继续/下一步”后再读下一步文件。
 
 ## 进入本步的前提
 
-本文件为序列起点。每次新启用都从第 1 步开始；只有当前会话中第 1 步已在此前完成并获用户确认时，才按已确认进度继续，不得跳过未完成的第 1 步。
+本文件为序列起点。每次新启用都从第 1 步开始，先读取本机运行记忆（见下），再决定自动复用还是询问登录。不得跳过未完成的第 1 步；当前会话中只有本步确有证据完成时才按进度继续。
 
 ## 本步细则
 
-本步负责：确定服务器与 SSH 登录方式并建立 SSH 连接，确认服务器身份；连接成功后立即在服务器上执行 `pwd` 和 `ls`，把当前登录路径和该目录的 `ls` 结果返回给用户；并在本步建立、追加本任务的本地持续修改日志首条记录。每次新启用都重新确认登录方式，不因以前连过同一台服务器就静默复用。
+本步负责：读取本地运行记忆；有可复用登录时自动建立新的 SSH 连接并验证服务器身份，否则询问登录方式并连接；成功后立即在服务器上执行 `pwd` 和 `ls`，返回当前登录路径与 `ls` 原始结果；建立本次对话本地文件夹中的持续日志；通过助手更新记忆中的最近成功登录状态。**不要静默复用记忆以外的旧连接。** 自动复用仍须重新建立连接并遵守全部主机指纹与凭据规则。
 
-- **第一个问题只问登录：** 用用户当前语言只问当前未解决的一项，例如：«这次使用哪台服务器，您希望用哪种 SSH 登录方式？» 不要同时问工作区、目录或创建权限。如果用户选择登录范例交接，提供下面的登录范例并说明字段，等用户填写保存并确认填完后返回本地路径；如果用户选择其他允许的方式，在后续单独问题中只补充该方式缺少的登录信息。绝不要把口令放进自动生成的确认选项，也不要把凭据当作登录方式列表。
+### 0. 先读取本地运行记忆
 
-- **Login handoff first.** When the remote server is unknown or connection details are not already confirmed for this task, offer the [login profile example](../templates/ssh-login.example.json) for the user to copy or fill at a path the user controls. The agent writes no real credential profile and does not fill a password, private key or passphrase through chat. Reply in the user's current language with the template path and a short explanation of fields, then pause to let the user finish the file and tell you its local path. Example (Chinese): «请将 [登录模板](../templates/ssh-login.example.json) 另存为本机副本，填写 SSH 主机、账号和端口。使用密码时填 `password`；使用私钥时在 `key` 填本地私钥路径，`password` 留空。需要时填写 `key_passphrase` 或 `known_hosts`；密码与私钥二选一。将填写好的私人副本保存为受文件权限保护的 JSON，并把保存后的本地路径告诉我；不要将密码或私钥口令贴到聊天里。确认文件填写完毕后，我再读取并连接服务器。»
-- **Read only the returned profile, not credentials elsewhere.** On the user's reply, read the named file and validate the connection fields in the helper. Reuse this connection within the task; do not search for other SSH files, local model installations or keys. For a new host without a confirmed key, ask the user to independently verify the fingerprint before any opt-in.
+用本机 Python 调用 [run_memory.py](../scripts/run_memory.py)（不连接服务器、不读取模型、不打印凭据）：
 
-Offer [the login example](../templates/ssh-login.example.json) at initialization as described in remote-first initialization. The user owns the filled copy; keep blank optional fields unless needed, never assume a password/key from optional fields both being blank. The agent validates the profile and uses Python's `stdin` connection option, not a command argument, stdout or a network/chat upload for the profile. Example fields: `host` is your server DNS name or IP; `port` is SSH port (normally 22); `user` is your SSH account; use `password` **or** local private-key path in `key` (clear the other); optional `key_passphrase` protects that key and `known_hosts` supplies a trusted hosts file. Neither secret files nor filled profiles go in argv, a shell profile, Git or chat. Run the example below only after the user supplies the completed file path.
+```bash
+python <skill-dir>/scripts/run_memory.py show
+```
+
+固定记忆文件位于 `${DSH_HOME:-~/.dsh}/state/geoschem-classic-run-memory.json`（无 `DSH_HOME` 时为 `~/.dsh` 下）；它是独立的非秘密状态文件，**不在技能仓库、运行日志或服务器里**。字段示例见 [run-memory.example.json](../templates/run-memory.example.json)。记忆仅保存最近成功验证的服务器身份、私有登录 JSON 的本地路径引用、登录状态/时间/远程 `pwd` 和工作区，不保存密码、私钥、口令短语或登录文件内容。
+
+- 如果用户本次已明确要求更换服务器、使用不同登录方式、不要复用或不保存记忆，立即遵从，跳过该部分自动复用（需要更换工作区时也先跳过工作区自动复用）；不要覆盖有效记忆，除非用户明确要求忘记。
+- 只有 `reusable.login` 为 `true`（记录为 profile 登录且 `last_login_status` 为 `connected`，有 `login_profile_path`）且用户没有要求更换/忽略时，才尝试自动连接。使用前先只核对身份：
+
+```bash
+python <skill-dir>/scripts/run_memory.py profile-identity --profile "<记忆中的 login_profile_path>"
+```
+
+  该命令只返回登录文件中的 `host`、`port`、`user`（不输出密码、私钥、口令短语或其它字段）。其结果必须与记忆中的服务器身份一致，且文件可读；不一致或不可读就视为记忆不可用，先告诉用户原因，再按下面“询问登录”回退，不能用错误身份连接或复用工作区。凭据内容始终只通过 stdin 交给 SSH 助手。
+
+- **必须在对话框中让用户知道记忆正在被复用**（用户当前语言；这不是确认提问，发出后不要等待用户同意）：
+
+  - 有记录的工作区时示例：«检测到本地记忆：上次成功登录的服务器为 `user@host:port`，工作区为 `/path`。本次将直接尝试复用并重新验证，无需你再次选择或确认；如需更换服务器或工作区，请直接告诉我。»
+  - 若无记录工作区，明确说只复用服务器，工作区仍需按第 2 步处理。
+- **自动连接：** 用记忆中的私有登录 JSON 作为 stdin，通过 [ssh_exec.py](../scripts/ssh_exec.py) 重新连接并执行只读 `id -un; pwd; ls`（或先等效确认身份、再执行 `pwd; ls`）。例如把该本地文件作为子进程 stdin（`open(path, "rb")` / `Popen(..., stdin=profile_stream, stdout=PIPE, stderr=PIPE)`），命令模板为：
+
+```bash
+python <skill-dir>/scripts/ssh_exec.py --timeout 60 --stdin -- "id -un; pwd; ls"
+```
+
+  不要将登录 JSON 内容放入命令行参数、聊天、日志或环境变量转储。自动连接失败时，报告失败原因（脱敏），说明本地记忆本次未复用，并回退到普通登录询问；不要反复重试或凭空换用其他 SSH 文件。自动登录失败不改写原来的成功记忆。
+
+- **自动连接成功后：** 按下面“建立并追加持续日志”先建立本次日志并写入第 1 条证据，再用本地运行记忆助手更新本次成功登录状态（命令见下）。此分支**无需等待用户确认第 1 步**；立即用 `read` 读取 `references/step-02-workspace.md`，按第 2 步验证/复用记忆工作区或询问工作区。本步的登录证据和复用提示可并入第 2 步完成后的同一份报告，但必须在对话中明确已复用本地记忆、无需再次确认服务器。
+
+### 1. 无有效记忆或用户要求更换时：询问登录
+
+- **第一个问题只问登录：** 用用户当前语言只问当前未解决的一项，例如：«这次使用哪台服务器，您希望用哪种 SSH 登录方式？» 不要同时问工作区、目录或创建权限。若用户选择登录范例交接，提供 [登录范例](../templates/ssh-login.example.json) 并说明字段，等用户填写保存后返回本地路径；若选择其他允许方式，在后续单独问题中只补充缺少的登录信息。绝不把口令放进确认选项，也不把凭据当登录方式列表。
+- **登录范例交接。** 当远程服务器未知或当前会话没有可用/获准复用的登录信息时，提供 [登录范例](../templates/ssh-login.example.json) 供用户复制到受保护的本机私有副本。不要由助手写入真实凭据。中文示例：«请将登录模板另存为本机副本，填写 SSH 主机、账号和端口。使用密码时填 `password`；使用私钥时在 `key` 填本地私钥路径，`password` 留空；需要时填写 `key_passphrase` 或 `known_hosts`，密码与私钥二选一。将填写好的受保护 JSON 保存后告诉我本地路径；不要把密码或私钥口令贴到聊天里。»
+- 用户回复后只读取其指明或记忆引用的登录文件，并校验连接字段；不要搜索其他 SSH 密钥、配置文件、agent 或 `~/.ssh/config`。若使用 JSON 登录配置，可调用 `python <skill-dir>/scripts/run_memory.py profile-identity --profile "<本次登录配置路径>"` 只获取 host/port/user，供连接说明与成功后的 `update-login` 使用；绝不显示密码、私钥、口令短语或其它字段。未知主机指纹必须先由用户独立核实再显式信任，不因以前连过或已存记忆而跳过。
+- 登录配置通过 `--stdin` 传入，**不能放进程参数、stdout、日志、Git 或环境转储**。若工具无法继承 stdin，可由编排器打开该文件作为子进程 stdin 并并发读取输出，见下面示例；不要把原始内容写进对话或日志。
 
 ```bash
 python <skill-dir>/scripts/ssh_exec.py --timeout 60 --stdin -- "pwd; ls"
 ```
 
-If tooling cannot inherit stdin, an orchestrator can open the returned file as a child-only stream, for example `with open(path, "rb") as profile_stream:` and `Popen([..., "--stdin", "--", "pwd; ls"], stdin=profile_stream, stdout=PIPE, stderr=PIPE)`; read both pipes concurrently (such as via `Popen.communicate`) without logging their raw contents. This is an execution example, not an instruction to open a credential file before the user replies. The command runs on the intended remote server, **not on the agent's local shell**. The helper maintains one SSH connection for commands in one invocation; later helper calls reuse the validated local profile path for this task. The helper contains no connection defaults and never stores credentials; `--help` lists its options. `--stdin` must not be combined with environment-trust opt-ins. The lower-level `GC_SSH_*` interface is for an already-managed environment or explicit per-run opt-in after fingerprint confirmation, not the normal profile intake. Existing SSH/Paramiko clients are fine if the same profile handoff, privacy and trust checks apply. Do not borrow the user's existing SSH agent or `~/.ssh/config` for this workflow. Diagnose authentication/fingerprint/network failure separately from GEOS-Chem configuration.
+  `--stdin` 流程拒绝未知主机密钥；不得同时使用环境信任选项。底层 `GC_SSH_*` 仅用于已由用户确认的每任务环境或明确的指纹信任配置，不是凭据文件的替代来源。其它符合相同交接、隐私和主机信任要求的 SSH 客户端也可使用。认证/指纹/网络失败与 GEOS-Chem 配置问题分开诊断。
 
-本步连上后，先通过 SSH 在服务器上确认认证和身份（如远程 `id`），然后**在登录后的当前目录立即远程执行 `pwd; ls`**（若用上述 `--stdin` 示例，该命令已在连接后一并执行；若用其他允许的登录方式，则在该已建立的服务器会话里执行 `pwd; ls`）。把远程返回结果完整呈现给用户：
+### 2. 确认连接现场并返回 `pwd` / `ls`
 
-- **服务器当前登录路径**：给出远程 `pwd` 输出的完整绝对路径（不要把本机路径或 `$HOME` 猜测值当作 `pwd` 结果）。
-- **该路径下的 `ls` 结果**：用代码块**原样、完整**贴出远程 `ls` 的逐行输出，供用户看到该目录下的文件夹名和文件名；不要只概括成“有几个目录/若干文件”而省略原输出。若 `ls` 退出码为 0 且没有任何输出，明确写“该目录为空（`ls` 无输出）”；若 `ls` 报错，原样报告错误原因，不得伪造目录列表。
+连上后通过 SSH 确认认证和远程身份（如 `id -un`），并**在登录后的当前目录立即只读执行 `pwd; ls`**。把服务器返回的以下内容完整呈现给用户：
 
-本地只允许读取用户返回的登录文件（由 helper 通过 stdin 读取）、用 `read` 工具读取本 skill 自身的规则文件，以及写入本次启用中用户明确批准的本地日志文件（仅限追加到该获批日志/证据目录，见下）。**不要**在本机执行 `ls`、`Get-ChildItem`、`find`、`glob`、工具链、WSL 或本地 GEOS-Chem 环境检查。服务器上的这个 `ls` 仅限登录当前目录的一层非递归列表：不要 `cd` 进入子目录、不要 `ls -R` 或 `find`，也不要借这个机会查找 GEOS-Chem 源码、配置或模型文件。远程 `pwd`/`ls` 结果只是返回给用户参考的连接现场信息，**不会自动被选为第 2 步的工作区**，第 2 步仍需用户另行明确确认。
+- **服务器当前登录路径**：远程 `pwd` 的完整绝对路径（不要把本机路径或猜测的 `$HOME` 当结果）。
+- **该路径下的 `ls` 结果**：用代码块**原样、完整**贴出远程 `ls` 输出，让用户看到目录/文件名；不得只写“有若干文件”。若退出码为 0 且为空，明确写“该目录为空（`ls` 无输出）”；若出错，原样报告错误，不伪造列表。
 
-### 建立并追加本次运行的持续日志（本步收尾，必须完成）
+本地只允许：通过 `run_memory.py` 读取/更新固定记忆文件，通过它或 SSH 助手读取用户提供或记忆引用的私有登录文件（不得显示秘密内容），用 `read` 读取本 skill 规则，以及把本次日志直接写入**用户运行本次对话的本地文件夹**（当前会话本地工作目录；不是服务器目录，也不新建日志子目录）。**不要**在本机执行 `ls`、`Get-ChildItem`、`find`、`glob`、工具链、WSL 或本地 GEOS-Chem 环境检查。远程 `ls` 只限登录当前目录的一层非递归列表：不要 `cd` 进子目录、不要 `ls -R` 或 `find`，不要借此搜索 GEOS-Chem。**第 1 步的 `pwd`/`ls` 本身不会自动成为第 2 步工作区**；工作区只能由有效本地记忆经第 2 步只读核实，或由用户明确选择并确认。
 
-登录问题解决后，单独询问用户本任务日志的本地存放位置与写入权限：«请指定本机保存本任务持续修改日志的位置（目录或文件；若给目录，我会在其中使用 `modification-log.md` 和 `changes.tsv`）。如果该位置不存在，是否允许我创建？如果已有日志文件，是否允许我只做追加？» 用户可用完整路径或相对/模糊描述；按用户描述在本机解析出完整路径并展示确认，不得自行选择桌面、工作区或别的默认目录，不得覆盖已有文件。若用户拒绝或未提供可写位置，如实说明日志尚未写入，本步不算完成，先请用户确定；不能把日志写到未授权位置。
+### 3. 建立持续日志并保存最近成功登录状态
 
-在获批位置创建/打开 UTF-8 追加日志并写入首条 `Step 1/8 连接服务器` 记录：UTC 时间、登录成功与服务器身份确认结果、用户启动时给出的方案要点摘要（如有，供第3步逐项研判）（**绝不写口令、私钥、口令短语或登录文件内容**）、执行的只读命令 `pwd; ls` 及完整输出、只读查看过的文件（登录配置仅记用途，不记内容）、明确写出“本步未修改任何服务器模型/数据/配置文件或本地业务文件；本地只做了获批日志的创建/追加”。随后读回确认该条记录可读。日志本身的追加是记录载体，不需在日志内递归记录其自身字节变化。
+**日志位置固定为本次对话的本地文件夹，不询问其他路径，绝不写到服务器。** 登录成功后（有效记忆自动连接成功或用户提供登录并成功），在该现有文件夹内创建本次运行专用的**单一**追加式 UTF-8 日志 `modification-log-<run-id>.md`；`<run-id>` 用不含凭据的会话/时间标识。同名文件已存在时不得覆盖，改取不冲突名称并告知用户。不要新建日志子目录；只授权写这个日志文件，不改动该文件夹其它文件。若无法识别/写入本地文件夹，如实报告未落盘，不得改写到服务器或其它未授权位置，不标记本步完成。
+
+首条 `Step 1/7 连接服务器` 记录用**简单摘要**：UTC 时间、状态、1–3 句概括（自动复用还是手工登录、服务器身份、远程登录目录、登录成功/失败）；如有登录/工作区复用或手工选择，写 `决策结果` 表；本地日志创建和记忆更新写入 `其他改动` 摘要。完整 `pwd; ls` 输出只在对话中按用户要求原样返回，日志无需抄录全文，但应写清登录目录和 `pwd/ls` 已成功返回。明确写“本步未修改任何服务器模型/数据/配置文件”，并说明本地改动仅日志和允许的记忆文件。随后读回确认可读；日志自身追加不记录为递归事件。
+
+**更新记忆（成功登录后、日志存在时执行）：**
+
+```bash
+python <skill-dir>/scripts/run_memory.py update-login --host "<host>" --port <port> --user "<user>" --profile "<local-profile-path>" --remote-pwd "<remote-pwd>"
+```
+
+  根据实际操作填写：使用用户提供的 JSON 登录文件时带 `--profile`（保存其绝对本地路径引用，不读取/抄录内容）；若采用其他登录方式无本地配置引用，则不带 `--profile`（记忆会记作 `other`，下次不能自动 profile 登录，但可保留服务器/工作区记录）。新服务器与旧记忆不同时，助手会清空旧工作区；同一服务器保留已核实工作区。若用户明确要求本次不保存记忆，跳过更新并在日志中记“用户要求不保存记忆，未写入”。否则在日志的“其他改动”中用一句话记录本地记忆更新结果（如“更新最近成功登录状态；保留/清空工作区；成功/失败”），无需哈希或逐字段过程；不得把登录配置内容、密码、密钥或口令短语写入记忆或日志。若更新失败，如实报告“本次未保存记忆”，不要宣称下次可自动复用；这不阻止当前已成功的连接继续。
 
 ## 完成判定与交接（必须满足后才进入下一步）
 
-- SSH 认证已在本次启用中成功建立，远程服务器身份已核实；登录文件路径/其他登录方式在本步有效。
-- 已在服务器登录目录远程执行 `pwd` 和 `ls`，且本步回复中**已经返回**服务器当前登录的完整绝对路径和该路径下完整的 `ls` 原样结果（或明确标注 `ls` 退出码 0 的空目录结果）。若 `pwd`/`ls` 未执行或报错导致结果未返回，本步尚未完成，先向用户报告原因，不要直接请求进入第 2 步。
-- 已完成本步持续日志：用户明确批准本地日志位置/创建或追加权限，首条 `Step 1/8` 记录已追加并读回确认，写明只读操作与零模型/业务文件改动；未把任何凭据写入日志。
-- 未读取或搜索本机模型/环境，未替用户选定工作区，未读取 `step-02-workspace.md`。
-- 向用户报告连接已确认、登录路径和 `ls` 结果已返回，并告知持续日志已写入（给出日志路径与首条记录），用一句话指出下一步是“2 确认工作区”（可提示用户接下来告知要用哪个路径，但第 1 步不替他选定）。等用户确认本步完成或明确说“继续/下一步”后，下一轮先用 `read` 读 `references/step-02-workspace.md` 再开始第 2 步。
+- SSH 认证已在本次启用中重新成功建立，远程身份与登录身份一致；若为自动复用，已先校验记忆中的登录配置路径与 host/port/user 一致并且全部指纹验证通过；自动登录失败时已脱敏报告并回退询问，未伪造成功。
+- 已在服务器登录目录执行 `pwd` 和 `ls`，且本步回复中**已返回**完整登录路径与该目录完整原始 `ls` 结果（或标明空目录/真实报错）。未执行或报错未返回则本步未完成。
+- 已在本次对话本地文件夹创建/追加首条 `Step 1/7` 日志并读回，简洁记录登录结果、选择/默认结果、零服务器改动、本地改动仅为日志和允许的记忆文件及记忆更新结果；未写任何凭据。已按用户意愿通过助手记录/刷新成功登录状态，或记录“用户要求不保存记忆”；若写入失败，已如实报告未保存而非伪装成功。
+- 未搜索本机模型/环境，不把第 1 步 `pwd` 或 `ls` 自动当工作区。**有效记忆自动登录成功分支**：无需等待用户确认，立即用 `read` 读取 `references/step-02-workspace.md` 并按第 2 步继续（无记录工作区时由第 2 步正常询问）。**其他分支**：未读取 `step-02-workspace.md`，报告连接结果、记忆保存状态和日志，等用户确认本步或回复“继续/下一步”。
+- 向用户明确说明本次是复用本地记忆还是普通登录（自动复用分支必须说清服务器/可用工作区及“无需再次选择或确认”），报告连接已确认、登录路径和 `ls` 结果、日志路径与首条记录；普通分支用一句话指出下一步是“2 确认工作区”（可提示接下来告知路径）。自动分支的交接证据可并入第 2 步完成后报告。
 
-交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：1/8 连接服务器` 及本步已核实的证据、完成状态和仍待解决的事项；② `下一步将要做什么`：下一步是 **2 确认工作区**。它将会做：向你确认工作区位置（会带上“GEOS-Chem 模型位置”括号提示，接受路径、名称、序号或模糊描述，运行目录建/用选择不在第2步提前决定：若方案无需改源码则第3步末确认，若实改源码则第4步收尾确认）。 需要你确认或提供：告诉我工作区（GEOS-Chem 模型位置）的大致位置，并对解析出的完整路径回“对/第 N 个”确认。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成，则写清本步还差什么，并说明完成本步后将进入的下一步动作（仍须先完成本步并获你确认）。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
+交接汇报格式（使用用户当前语言）：末尾固定两部分——① `当前步骤：1/7 连接服务器` 及已核实证据、本地记忆复用/更新状态、完成情况和待解决事项；② `下一步将要做什么`：下一步是 **2 确认工作区**。普通分支会先读取记忆中的工作区（若属于当前服务器且有效，会在服务器只读验证并直接复用且告知你，无需确认）；无可用记忆或你要求更换时会向你询问工作区位置（提示“GEOS-Chem 模型位置”，接受路径/名称/序号/描述），解析并展示后请你确认。记忆复用分支已在同一次激活中按规则直接进入第 2 步，报告时应同时转达“无需再次选择或确认服务器/工作区”的提示；报告后若要进入第 3 步仍需按正常门禁回复继续。运行目录建/用选择不在第 2 步提前决定：方案无需改源码时在第 3 步末确认，实改源码时在第 4 步收尾确认。 需要你确认或提供：普通分支确认本步完成并允许进入第 2 步；自动复用分支无需确认服务器，若记忆没有工作区则第 2 步会再询问工作区；如有需要可随时告知更换服务器/工作区或忘记记忆。 若本步尚未完成，写清缺项及将执行的下一步动作。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。

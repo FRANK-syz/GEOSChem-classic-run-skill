@@ -2,14 +2,23 @@
 # GEOS-Chem Classic Slurm skeleton for a NEW run directory.
 # Slurm directive names and GEOS-Chem choices do not depend on the user's language.
 # Keep the site/reference launch semantics; translate comments only if desired.
-# Replace every <...> using user choices or values discovered on the server.
+# Replace <...> using user choices or values verified on the server.
 # Copy to the new run directory as slurm.sh (do not overwrite an existing script).
 # Keep only directives that are supported/authorized for this account and site.
-# Mirror the verified reference script for site-specific launch details.
+#
+# DEFAULT RUNTIME RESOURCES: 16 CPU cores total, to reduce server load.
+# - Use this typical OpenMP-only single-node layout when it matches the verified
+#   build and site: 1 task x 16 CPUs/task, OMP_NUM_THREADS=16.
+# - If the live build/reference is MPI or hybrid, adapt the task/thread layout
+#   with the user/site while keeping the confirmed total CPU cores at 16
+#   (e.g. ranks x OpenMP threads per rank = 16). Do not oversubscribe.
+# - Only if the user explicitly requests a different core count, use that
+#   confirmed count consistently in allocation and thread/rank settings.
 
 #SBATCH --job-name=<JOB_NAME>
-#SBATCH --nodes=<NODE_COUNT>
-#SBATCH --ntasks-per-node=<TASKS_PER_NODE>
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=16
 #SBATCH --partition=<PARTITION>
 #SBATCH --chdir=<ABSOLUTE_NEW_RUN_DIR>
 #SBATCH --error=%j.err
@@ -20,10 +29,12 @@
 # Optional directives belong only here after user/reference confirmation, e.g.:
 # #SBATCH -w <NODE>
 # #SBATCH --mem=<MEMORY>
-# #SBATCH --export=ALL,OMP_NUM_THREADS=<N>
 
 ulimit -s unlimited
 
 # Typical GEOS-Chem Classic OpenMP launch from the verified reference script.
+# Default runtime budget is 16 CPU cores; verify this variable matches the
+# actual allocated CPU count and the build's documented OpenMP control.
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-16}"
 # Do not add mpirun unless the build and site configuration require it.
 time ./gcclassic > ./log

@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "kind": "geoschem-classic-run-memory",
+  "updated_at_utc": "YEAR-MM-DDTHH:MM:SSZ",
+  "server": {
+    "host": "YOUR_SERVER_HOSTNAME",
+    "port": 22,
+    "user": "YOUR_SSH_USERNAME",
+    "login_method": "profile",
+    "login_profile_path": "C:\\path\\to\\your\\private\\ssh-login.json",
+    "last_login_status": "connected",
+    "last_verified_at_utc": "YEAR-MM-DDTHH:MM:SSZ",
+    "last_remote_pwd": "/home/YOUR_SSH_USERNAME"
+  },
+  "workspace": {
+    "path": "/path/on/server/geochem-workspace",
+    "status": "verified",
+    "verified_at_utc": "YEAR-MM-DDTHH:MM:SSZ"
+  },
+  "environment": {
+    "source_root": "/path/on/server/GCClassic-14.1.1",
+    "source_version": "14.1.1",
+    "data_root": "/path/on/server/GEOS-Chem-data",
+    "create_run_dir_script": "/path/on/server/GCClassic-14.1.1/run/GCClassic/createRunDir.sh",
+    "reference_run_dir": "/path/on/server/previous-verified-run",
+    "toolchain": "gfortran + OpenMPI + NetCDF-Fortran/HDF5",
+    "modules": ["gcc", "openmpi", "netcdf-fortran"],
+    "scheduler_partition": "compute",
+    "scheduler_account": "YOUR_SCHEDULER_ACCOUNT",
+    "verified_at_utc": "YEAR-MM-DDTHH:MM:SSZ"
+  }
+}

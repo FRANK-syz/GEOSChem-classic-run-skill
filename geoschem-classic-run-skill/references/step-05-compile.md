@@ -1,4 +1,4 @@
-# Step 5/8 — 编译 (Compile)
+# Step 5/7 — 编译 (Compile)
 
 > 文件定位：本文件只服务第 5 步。使用前一步已完成且通过交接确认；本步结束前不要读取后续步骤文件，也不要执行后续步骤的动作。
 
@@ -9,6 +9,13 @@
 ## 本步细则
 
 本步先在编译前落实第 3/4 步已确认的运行目录，并向用户确认第 3 步实施表中**分配给第 5 步**的需求及具体选项/动作，得到本步明确确认后执行；随后编译和安装。本步不改 `geoschem_config.yml`、`HISTORY.rc` 或 `HEMCO_Config.rc` 的运行科学参数（第 6 步）。
+
+### 快速路径（先按此执行）
+
+1. 先在本步重述并确认归第 5 步的模板/构建项；`createRunDir.sh` 的所有菜单选项仍须逐项明确确认，已确认值直接沿用。
+2. 先落实运行目录，再编译；新建脚本可能需要交互/PTY，不把它并入无人值守批处理。默认 `make -j16`，按现场内存/规则可降低。
+3. 编译前后的独立只读核对（源码链接、路径存在/权限、CMake cache/NetCDF、模块、产物/`ldd`）合并为一次 SSH 调用；用第 3 步环境记忆中的工具链提示加速候选查找，但仍按现场实际值核实。
+4. 最后记简短摘要与结构化选择，并读回产物/退出状态。
 
 **按启动方案实施表执行**：如果用户启动时已给出方案，第 3 步已研判并列出归第 5 步的项（如机制/气象/分辨率/层数等 createRunDir 模板选择及构建设置）。在本步开始操作前，把每个归本步的需求对应到**具体将执行的动作/选项**展示给用户并等待确认（见下 createRunDir 选项清单）；参数配置项留到第 6 步在该步确认，不在本步改配置文件。即使某项最初在方案里已提到，也要在本步按实际模板/菜单标签落地并确认后执行。若发现某需求无法通过本步模板/参数/构建选项实现、可能需要源码修改，立即暂停，不在此改源码，返回第 3 步重新研判，必要时按第 4 步规则另行确认。
 
@@ -50,30 +57,32 @@
 
 Use the new run's independent `build` and verified environment. Read relevant `CMakeCache.txt`/loaded modules; ensure actual libraries match compiler/ABI and NetCDF-Fortran/HDF5 prerequisites. Stale caches can bind an unintended Conda NetCDF even when the requested prefix was supplied. Confirm `Found NetCDF:` in configure output and cache paths; do not stop at “configuration succeeded”.
 
-Typical command for this workflow's GEOS-Chem 14.1.1 environment after discovering exact values (not site defaults):
+Typical command for this workflow's GEOS-Chem 14.1.1 environment after discovering exact values (not site defaults); **parallel compilation defaults to 16 jobs (`make -j16`) to reduce server load** — lower it if memory is limited or the site requires, or use a different count only if the user explicitly requests it:
 
 ```bash
 cd "$RUN_DIR/build"
 cmake ../CodeDir -DRUNDIR=.. -DMECH=<MECH> \
   -DCMAKE_PREFIX_PATH="<NETCDF_PREFIX>;<HDF5_PREFIX>"
-make -j<jobs>
+make -j16
 make install
 ```
 
-- `<MECH>` 必须与第 3 步源码模板和本实验目标机制一致；若第 4 步修改了与机制相关的源码（如自定义 KPP 机制或源文件中的机制逻辑），确认 CMake 使用的源码树（`../CodeDir` 解析目标）就是包含这些修改的源码副本。
+- 编译并行默认 `make -j16`（减轻服务器占用；内存不足时降低）。这是构建并发数，不等同于第7步模型运行的默认16核资源预算。`<MECH>` 必须与第 3 步源码模板和本实验目标机制一致；若第 4 步修改了与机制相关的源码（如自定义 KPP 机制或源文件中的机制逻辑），确认 CMake 使用的源码树（`../CodeDir` 解析目标）就是包含这些修改的源码副本。
 - Verify real compiler/options/MPI-OpenMP configuration from the live cache/reference; match requested mechanism and new `RUNDIR`. Check fresh build state/messages, **each** command's exit status and last errors, save logs in the new build. A tool timeout or disconnect is not proof of termination; inspect running processes before retrying. Only clean a proven newly created run's own build and only within authorized cleanup scope. Never clean source/reference/root or alter unrelated caches. If needed ask for missing libraries/compiler; never install globally without consent.
 - Check installed `gcclassic` is executable and linked; `ldd ./gcclassic` has no `not found` (no output for a static binary is not a failure). Confirm relevant cache/build metadata. Never run the full scientific simulation interactively outside the scheduler as a build test.
+- **批量只读核对：** 在运行目录/编译阶段前后，把彼此独立的只读检查（`readlink -f CodeDir`、关键模板存在性、工具链/module、`CMakeCache.txt` 的 NetCDF/HDF5 项、产物权限与 `ldd`）合并到一次 SSH 只读调用，用标签与退出码区分；不要一个文件/一个检查开一次连接。交互式 `createRunDir.sh` 和可能改变状态的命令必须单独处理、逐阶段确认退出状态。
+- 成功核实实际工具链/模块（以及已知的调度分区）后，如与本地环境记忆不同，可通过 `run_memory.py update-environment` 更新已验证的非秘密字段，并在日志简要记录结果；不写凭据。
 
 这里的 `-DMECH` 等仅是生成可执行文件所需的编译参数；`geoschem_config.yml`、`HISTORY.rc`、`HEMCO_Config.rc` 等运行科学参数的配置属于第 6 步，本步不要提前改或提交作业。
 
-### 持续日志：记录本步文件变化
+### 运行日志：简单摘要与结构化选择
 
-在本步执行过程中和完成前，必须把以下内容追加到用户批准的本地持续日志（详见主管道规则及第 8 步记录格式），不得等编译或运行成功后再补记：
-- 用户最终确认的全部 `createRunDir.sh` 选项（机制、气象场、分辨率、垂直层数、父目录、目录名、Git tracking 等）。
-- 运行 `createRunDir.sh` 的完整命令/交互方式与退出码、实际生成的目录/文件/符号链接清单（路径、数量、关键文件哈希；批量文件给清单与摘要）。失败或未创建也要如实记事件。
-- 若通过手工复制/编辑/原子替换创建或修改了 Slurm 模板、构建脚本、配置等任意文件，逐文件记录路径、操作、工具、原因与授权、修改前哈希/旧值、修改过程（临时文件/改后读回/替换）、修改后哈希/新值及读回校验；未改动写 0 处。
-- 选已有 rundir 的只读核对结论；若经用户明确授权调整 `CodeDir` 链接，记录授权、链接改前目标→改后目标、命令与 `readlink -f` 复核结果，绝不修改已有配置。
-- `cmake`、`make`、`make install` 各命令与退出码、编译日志路径、生成/变更的构建产物清单与哈希摘要（关键产物如 `gcclassic` 单独记 SHA-256 与 `ldd` 结果）。
+在本步执行过程中和完成前，按主管规则向**本次对话本地文件夹**中的单一 `modification-log-<run-id>.md` 追加（非服务器；详见第 7 步记录格式），只写摘要和选择结果，不得等编译或运行成功后才补记：
+- **结构化决策结果**：把 `createRunDir.sh` 最终采用的机制、气象场、分辨率、垂直层数、父目录/目录名、Git tracking（以及用户确认/默认依据）用决策表记录；父目录/目录名和核数等可列在一行“运行目录/参数”中，表格不要过于冗长。
+- **运行目录结果**：一句话概括 `createRunDir.sh` 成功/失败、新建或复用方式、实际生成的主要目录/文件/符号链接类别与数量、`CodeDir` 实际指向；失败时记关键错误。无需逐文件哈希或完整交互过程。
+- **脚本/模板改动**：若手工创建或修改了 Slurm 脚本/构建脚本等代码，按“源码/代码修改”结构记录文件、总行数、改动行数/行号、具体改动内容、简短目的；仅改配置值用“其他改动”摘要旧值→新值。未改动写“0 处手动改动”。
+- **已有 rundir 核对与链接**：概括只读核对结论；若用户明确授权调整 `CodeDir` 链接，在“其他改动”写清旧目标→新目标及复核结果，绝不修改已有配置。
+- **编译结果**：摘要记录 CMake、`make`、`make install` 是否成功及关键退出码/错误、编译日志路径、主要产物和 `gcclassic`/`ldd` 核验结果。无需逐文件哈希或粘贴完整编译输出。
 
 ## 完成判定与交接（必须满足后才进入下一步）
 
@@ -81,7 +90,7 @@ make install
 - 分流规则未被违反：若第 4 步有源码机制改动，本步只走了新建 `createRunDir` 分支（绝无使用已有 rundir 或改已有 rundir 链接复用的情况），且新运行目录 `CodeDir` 已核实指向包含改动的源码副本；若第 4 步已跳过（0 改动），则运行目录按第 3 步末确认的 `createRunDir` 或已有 rundir 落实并核实。运行目录来源、路径与 `CodeDir` 指向均已记录。
 - CMake 配置、`make`、`make install` 各自退出码均已检查且无失败；编译日志保存在获准的新 build 目录。
 - 已验证安装的 `gcclassic` 可执行且动态库解析无 `not found`，`Found NetCDF` 等缓存路径与选定工具链一致。
-- 已将本步的 run 目录创建、所有文件/链接改动过程、构建命令/退出码/产物清单与核验结果追加到持续日志并读回确认；未遗漏本步实际写过的文件。
+- 已把本步摘要、结构化选项、运行目录/链接改动、构建结果和核验结果写入单一日志并读回确认；如手工改了脚本/模板代码，已结构化记录文件、总行数、改动行数/行号、具体内容与简短目的，没有遗漏本步实际代码改动。
 - 未把完整模型放到调度器外试跑，未进入第 6 步参数配置，未读取 `step-06-configure.md`（未获确认前）。向用户报告运行目录来源（新建/已有）与编译结果，等用户确认后再用 `read` 读 `references/step-06-configure.md`。
 
-交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：5/8 编译` 及本步已核实的证据（运行目录落实方式与路径、`CodeDir` 指向、用户确认的模板/构建选项、编译结果）和完成状态；② `下一步将要做什么`：下一步是 **6 配置参数**。它将会做：把第3步实施表中分配给第6步的需求映射为具体配置字段和动作，和你确认后读回并设置 `geoschem_config.yml` 的机制/气象/网格/日期、`HEMCO_Config.rc` 与初始 Restart 时间校准、`HISTORY.rc` 诊断与自定义 Hg 干沉降字段；单独问你并等你选择周期 Restart 写出间隔。 需要你确认或提供：确认或补充科学参数（含气象固定年份需求等），明确回复周期 Restart 间隔的选择，并确认最终参数汇总。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成（例如运行目录准备或编译遇到问题），写清当前卡在哪里及需要你补充的选择，并说明解决后将执行的上述编译/下一步动作。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
+交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：5/7 编译` 及本步已核实的证据（运行目录落实方式与路径、`CodeDir` 指向、用户确认的模板/构建选项、编译结果）和完成状态；② `下一步将要做什么`：下一步是 **6 配置参数**。它将会做：把第3步实施表中分配给第6步的需求映射为具体配置字段和动作，和你确认后读回并设置 `geoschem_config.yml` 的机制/气象/网格/日期、`HEMCO_Config.rc` 与初始 Restart 时间校准、`HISTORY.rc` 诊断与自定义 Hg 干沉降字段；单独问你并等你选择周期 Restart 写出间隔。 需要你确认或提供：确认或补充科学参数（含气象固定年份需求等），明确回复周期 Restart 间隔的选择，并确认最终参数汇总。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成（例如运行目录准备或编译遇到问题），写清当前卡在哪里及需要你补充的选择，并说明解决后将执行的上述编译/下一步动作。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。

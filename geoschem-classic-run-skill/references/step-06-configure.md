@@ -1,4 +1,4 @@
-# Step 6/8 — 配置参数 (Configure parameters)
+# Step 6/7 — 配置参数 (Configure parameters)
 
 > 文件定位：本文件只服务第 6 步。使用前一步已完成且通过交接确认；本步结束前不要读取后续步骤文件，也不要执行后续步骤的动作。
 
@@ -9,6 +9,13 @@
 ## 本步细则
 
 Only configure at its ordered step from user decisions and verified template/data. Read relevant blocks completely, make minimal precise edits with readback (prefer a temporary file and atomic rename); re-read before changing again. Do not alter a reference/global toolkit to make the new run work. If an authorized change alters later behavior, record the new event rather than erasing previous values.
+
+### 快速路径（先按此执行）
+
+1. 将启动方案中归第 6 步的需求映射到当前版本的精确字段/目标值，向用户展示并经本步确认；周期 Restart 间隔单独询问并等待选择。
+2. 只编辑需要修改的 `geoschem_config.yml`、`HEMCO_Config.rc`、`HISTORY.rc` 等文件；用已核实的模板/参考和已确认参数作为候选值，不做无关全树搜索。
+3. 配置完成后，把多个独立读回检查（YAML/rc 字段、HISTORY 集合、Restart 时间属性/数组校验）合并为一次 SSH 只读调用，带分段标记/退出码。出错就读回问题字段，不覆盖已确认值。
+4. 日志只写简短摘要、结构化决策表和关键改动，不强制逐文件全文/哈希。
 
 ### 在本步向用户确认方案中归第6步的参数配置项
 
@@ -61,6 +68,13 @@ Check the appropriate active collections, e.g. Restart, SpeciesConc, MercuryEmis
 
 ### 初始 Restart 输入与时间校准
 
+**推荐修改参考：技能附带的 Hg Restart 样例（只读参考，不是通用初始场）**
+
+- 读取 [Hg Restart 参考说明](../templates/hg-restart/README.md)：随技能保存的参考文件为 `templates/hg-restart/GEOSChem.Restart.20130101_0000z.nc4`（**68,375,971 字节**，SHA-256 `0faf35bdc6027ac40781c68658b89674bab0eb489916e9ec092dda97598e36c5`）。当用户方案涉及准备、修改或校准 Hg Restart 时，本步先读该说明与目标运行的 HEMCO/HISTORY/机制源码要求，再向用户提出有依据的推荐修改方案；**只有在本步向用户确认具体目标文件、修改内容与时间值后才可执行**。
+- 已核实的样例结构：`time=1`、`lev=47`、`ilev=48`、`lat=91`、`lon=144`，约 2°×2.5°、47 层；68 个变量含 33 个 Hg `SpeciesRst_*`（如 `SpeciesRst_Hg0`、`SpeciesRst_HgCl`、`SpeciesRst_HgBr`、`SpeciesRst_PHg0` 等，`float32(time,lev,lat,lon)`，`units="mol mol-1 dry"`）和 7 个雪/海洋 Hg `Chem_*` 状态变量（`float32(time,lat,lon)`，`units="kg"`），另有非 Hg `SpeciesRst_*`、坐标/气象/辅助变量。目标机制或网格不同时字段可能不同，**不得仅凭样例增删变量或照搬 shape**。
+- 样例时间差异必须核实：文件名 `20130101_0000z`，`time:units="minutes since 2013-01-01 00:00:00"`、`time:calendar="gregorian"`、原始 `time[0]=0.0`，但全局属性 `simulation_start_date_and_time="2007-01-01 00:00:00z"`、`simulation_end_date_and_time="2020-01-01 00:00:00z"`；不得只看文件名或全局起止属性断定状态有效时间。若用户要求以该参考为底稿得到目标初始时刻的 Restart，先在获批的新工作副本上复制原文件并核对复制完整性，再按用户确认的方案仅校准时间元数据（如 `ncatted` 设置 `time:units`，示例见下），读回时间属性、坐标和时间值，验证变量数据数组除有意元数据外不变。日志简明记录关键属性旧值→新值、数组校验结果与用户授权，无需逐文件哈希或完整修改过程。若需更改变量集合、插值、重算物理状态或补全数据，先向用户说明这不是单纯时间校准，取得明确确认后再做。
+- **只读样例保护**：不得原地编辑随技能的参考 `.nc4`，不把技能目录当运行目录；不得把样例自动上传或直接覆盖目标/参考运行的 Restart。现有/原始 Restart 始终保留，只在授权的新副本上修改。
+
 Read HEMCO restart filename/extension/flag, check matching files and source/experiment identity. Cold starts must have appropriate initial conditions; continuation/hot starts need the valid prior state. **Changing a filename does not change NetCDF time metadata.**
 
 - Inspect `time:units`, calendar, values, dimensions and required variables. Typical time units are `minutes since <reference date> UTC`; `time` is absolute relative to that origin. Confirm the model's first simulated date/time matches the intended state.
@@ -71,12 +85,12 @@ ncatted -a units,time,m,c,"minutes since YYYY-MM-DD HH:MM:SS UTC" "$NEW_RESTART_
 ncdump -h "$NEW_RESTART_COPY" | sed -n '/time:units/p'
 ```
 
-- Record original/source hash and calibrated hash; compare variable arrays to the source to verify data unchanged except the intended time metadata, check size/permissions. Log before/after values and reason. Do not alter the original reference Restart or reuse calibrated BASE as a new calibration.
+- Verify copy integrity (size/hash may be checked but need not be logged), compare variable arrays to the source to confirm data unchanged except the intended time metadata, and check permissions. In the concise log record the key metadata old→new values, array-validation result and reason. Do not alter the original reference Restart or reuse calibrated BASE as a new calibration.
 - A missing/dropped restart, mismatched time or wrong starting date calls for inspection of HEMCO path, HISTORY Restart filename template, start date and units, not blind resubmission.
 
 ### 周期 Restart 间隔必须询问并等待用户选择
 
-For “same as before”, verify from the live reference and record only differences requested now. This scientific-settings shortcut never authorizes automatic SSH reuse, a remote working root, a new folder or a new local log/evidence destination. Confirm scientific choices you cannot infer. **Regardless of prior settings, ask the user which periodic Restart interval to use for this new simulation**; do not infer it from a default `End`, a general diagnostic frequency or another experiment.
+For “same as before”, verify from the live reference and record only differences requested now. This scientific-settings shortcut never authorizes automatic SSH reuse, a remote working root, a new folder or a new local evidence destination; the existing ongoing log is stored locally in the current conversation folder, not on the server. Confirm scientific choices you cannot infer. **Regardless of prior settings, ask the user which periodic Restart interval to use for this new simulation**; do not infer it from a default `End`, a general diagnostic frequency or another experiment.
 
 Before finalizing step 6 settings, ask a numbered question in the **user's language**. For English, e.g.:
 
@@ -94,24 +108,25 @@ Use the same options in Chinese for Chinese users. Absence of an answer is not p
 
 本步只配置和读回校验运行参数文件，不生成提交动作，不运行 `sbatch`；Slurm 脚本准备与提交属于第 7 步。
 
-### 持续日志：记录每个参数文件的修改过程
+### 运行日志：简单摘要与结构化选择
 
-对你在本步实际写入、编辑、临时替换或复制修改的**每个文件**（如 `geoschem_config.yml`、`HISTORY.rc`、`HEMCO_Config.rc`、自定义参数文件、初始 Restart 副本、`ncatted` 修改的 NetCDF 时间属性等），立即按事件追加到用户批准的持续日志：
-- 文件路径（remote scope）、操作类型与命令/工具、修改原因、用户授权/选择依据；
-- 修改前状态：`-`/不存在、SHA-256、完整旧内容或对应旧字段值；对 Restart NetCDF 记修改前属性/元数据；
-- 修改过程：临时文件→改后读回→原子替换/原地 `ncatted` 等每一中间步骤及每次中间编辑事件（多次修改逐次追加，不覆盖旧记录）；
-- 修改后状态：新值/完整新内容、大小、SHA-256、重新读取验证；若校验失败或命令失败如实记录错误、实际状态及恢复/暂停情况；
-- 记录用户对周期 Restart 间隔的明确选择及每项科学参数的实际取值/来源。若本步最终未修改任何文件，也明确追加“0 个文件改动”及只读核对结果，不得省略不写。
+在本步执行过程中和完成前，按主管规则向**本次对话本地文件夹**中的单一 `modification-log-<run-id>.md` 追加（非服务器），只记摘要、选择结果和必要代码改动，不写全文快照或逐文件哈希：
+- **结构化决策结果**：把机制、气象/固定气象年机制、网格/分辨率/层数、模拟起止时间、HEMCO/排放开关、初始 Restart 来源与校准、诊断输出、周期 Restart 间隔等最终采用的字段/值及依据，写入 `事项 | 可选结果 | 最终选择/结果 | 依据` 表。用户明确选择的周期 Restart 间隔必须单独写清结果（含“只写末尾”或“每年”等）；默认/推断值注明来源，不冒充用户选择。
+- **其他改动摘要**：对实际修改的 `geoschem_config.yml`、`HISTORY.rc`、`HEMCO_Config.rc`、自定义配置、初始 Restart 副本或 NetCDF 属性等，每个文件用一行记录路径、主要字段旧值→新值和读回结果即可；无需完整旧/新文件内容、文件大小或 SHA-256。Restart 时间元数据改动写清关键属性旧值→新值，并记“数值数组未变校验通过/失败”。
+- **代码改动**：若手工编辑了文件内的脚本/模板代码，按“源码/代码修改”结构记录文件、总行数、改动行数/行号、具体内容、简短目的；仅在 YAML/rc 中配置值不属于代码改动。
+- 若命令/校验失败，记关键错误和实际状态；若最终没有文件改动，明确写“0 个文件改动”及只读核对结果。日志读回成功是本步完成条件之一。
 
 日志写入并读回成功是本步完成的一部分。
+
+**批量读回（减少 SSH 往返）：** 在变更完成后，把互不依赖的参数读回检查集中到一次 SSH 只读调用（如多个 `grep`/`ncdump -h`/Python NetCDF 属性与数组校验），用清晰段标记和每段退出码定位；若某段失败，只重试该只读检查，不重复写入、不把失败项记成通过。不要在修改前/后各自反复全文件扫描。
 
 ## 完成判定与交接（必须满足后才进入下一步）
 
 - 机制、气象、网格、分辨率、层数、起止时间（含排他结束边界）、数据根目录、HEMCO 输入/排放开关均已读回核对，符合用户目标。
-- 初始 Restart 文件与内部 `time:units` 时间原点匹配；若改了新副本时间元数据，已验证数组值不变并有哈希/属性证据。
+- 初始 Restart 文件与内部 `time:units` 时间原点匹配；若改了新副本时间元数据，已读回属性/时间轴并确认数值数组未变（日志记关键属性旧值→新值及校验结果）。
 - 周期 Restart 间隔已由用户明确选择（或用户明确选择只写末尾），`.frequency`/`.duration` 成对一致且语法经当前版本核实；自定义 Hg 干沉降诊断字段（如适用）已对照源码核实。
 - 第3步实施表中分配给第6步的每项需求已映射为具体配置字段/拟改值，并在本步修改前向用户展示确认后执行；凡参数/配置可实现的均未改动源代码；如发现需源码改动已暂停并回第3步重新研判确认。
-- 已将本步每个文件的修改前/过程/修改后、哈希、参数与用户决定追加到持续日志并读回确认（无改动则已明确记 0 改动）。
+- 已把本步摘要、结构化参数/周期 Restart 选择、各文件关键改动和结果写入单一日志并读回确认；无改动则已明确记 0 改动，手工改过代码时已结构化记录文件、总行数、改动行数/行号、具体内容和目的。
 - 向用户汇总第 6 步最终参数，等用户明确确认后再用 `read` 读 `references/step-07-submit.md`。
 
-交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：6/8 配置参数` 及本步已核实的证据、完成状态和仍待解决的事项；② `下一步将要做什么`：下一步是 **7 提交作业**。它将会做：在运行目录核对或准备 Slurm 脚本并核对作业名、分区、节点/核数/内存/时长等资源；请求你对这份脚本和资源的明确提交许可，获准后只执行一次 `sbatch --parsable` 并同时记录 UTC 时间锚点 `T0`。 需要你确认或提供：审阅脚本与资源，明确给出提交许可（本步不会未经你许可就提交）。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成，则写清本步还差什么，并说明完成本步后将进入的下一步动作（仍须先完成本步并获你确认）。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
+交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：6/7 配置参数` 及本步已核实的证据、完成状态和仍待解决的事项；② `下一步将要做什么`：下一步是 **7 提交并检查任务**（最后一步，原第8步检查已并入）。它将会做：直接核对或准备 Slurm 脚本，按用户已指定的作业名/分区/资源或现场核实值核对（未指定核数用默认16核），只执行一次 `sbatch --parsable` 并同时记录 UTC 时间锚点 `T0`，随后自动完成 5 秒早期错误检查、无确认错误时做 30 秒运行检查与实测 ETA；不再询问“是否提交”或“是否开始检查”。 需要你确认或提供：确认第 6 步参数/证据完成并明确进入第 7 步；若第 6 步仍有缺失的科学参数或周期 Restart 间隔，先补齐这些参数。进入第 7 步后提交与初始检查自动执行，不需要再次确认。 在你确认本步完成或明确回复“继续/下一步”之前，我不会读取第 7 步文件，也不会执行上述自动提交与检查动作。 若本步尚未完成，则写清本步还差什么，并说明完成本步后将进入的下一步动作（仍须先完成本步并获你确认）。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
