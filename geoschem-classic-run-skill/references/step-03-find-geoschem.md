@@ -4,7 +4,7 @@
 
 ## 进入本步的前提
 
-第 2 步工作区边界、目标目录及（如为新目录）创建权限均已获用户明确确认。
+第 2 步已确认工作区边界（GEOS-Chem 模型位置）并获用户确认完成。
 
 ## 本步细则
 
@@ -16,9 +16,9 @@ After the user confirms the resolved remote workspace path (from step 2), read-o
 find "$START_DIR" -maxdepth 4 \( -name createRunDir.sh -o -name geoschem_config.yml -o -name HISTORY.rc -o -name HEMCO_Config.rc \) -print
 ```
 
-- Confirm Classic sources and the executable `run/GCClassic/createRunDir.sh` (or its symlink); check version and template generation.
-- Read site GEOS-Chem data registration (e.g. `.geoschem/config` if present), `GC_DATA_ROOT` and whether files needed by mechanism/met/date/resolution are present, readable and have space. Do not infer availability from directory names alone.
-- Find an existing successful `gcclassic` build, its `CMakeCache.txt`, toolchain loads and actual NetCDF/HDF5 library prefixes.
+- 确认 Classic 源码根目录与可执行的 `run/GCClassic/createRunDir.sh`（或其符号链接）位置——**本步只记录 `createRunDir.sh` 的位置，绝不运行它**。核对现场源码的实际版本（若找到的是 GEOS-Chem Classic 14.1.1，就明确记录为 14.1.1；若不是，如实报告实际版本）及模板目录。
+- 核对已注册的数据根目录：读取现场 GEOS-Chem 数据注册配置（如 `~/.geoschem/config` 或源码/配置中注册的 data root，注意只读、不改动该注册文件）、`GC_DATA_ROOT`，核实报告给用户的注册数据根目录确切路径，以及所需机制/气象/日期/分辨率的数据文件是否存在、可读、空间是否足够。不要只凭目录名推断可用性。
+- 只读查找现有的参考 `gcclassic` 编译环境（参考 `CMakeCache.txt`、加载的 module、编译器与 NetCDF/HDF5 实际库前缀），供后续编译参考：
 
 ```bash
 command -v sbatch sinfo squeue sacct scontrol
@@ -32,18 +32,21 @@ Read partition/user constraints and the reference script. Lack of a scheduler, u
 
 本步对编译器和库只做**只读发现与路径核实**，不配置、不编译（编译属于第 5 步）。
 
-### 仅在需要且已获目录创建授权时准备运行目录
+### 找到源码和数据根目录后：本步只问“是否需要修改源代码中的机制”
 
-Before creating a directory, explicitly re-check that this fresh activation's user reply authorizes creation of this **exact proposed server-side absolute target**, not merely that they supplied the name or agreed to a parent. If it was not explicitly authorized, show the full path and ask; wait for confirmation. Do not substitute `$HOME`, a profile's directory, a previous chat location or a suggested path. Once confirmed, check the remote target does not exist. Only create that target remotely. If a proposed intermediate path, reference, build or generated output folder was not authorized for this activation, ask for that exact path before creation. A user who directs use only of existing folders means no new folders even if this workflow normally creates a run; pause with the missing location and ask.
+当在工作区内找到了 GEOS-Chem Classic 14.1.1 源码（或现场实际版本）和已注册的数据根目录后：
 
-When the user has reached the authorized directory setup, in the confirmed remote source directory run `createRunDir.sh` interactively, reading each displayed prompt. **Do not blindly replay menu numbers**: map the actual label to the mechanism, or record the user's confirmed template/source choices for the parameter step. The CLI's prompts for choosing the mechanism, grid, parent path or directory name are decisions; they don't grant permission to run later source edits or compilation. If this interactive step makes a new folder, only run it after the user's explicit creation permission for that exact path, and only for the already authorized setup. A PTY may be required; stop at unexpected prompts or nonzero status, do not recreate an existing directory. Confirm template validity, the input/output and `build`/`CodeDir` links, shared-source risks, and before-values before edits. Keep factual creation/template checks distinct from later requested scientific parameter customizations.
-
-若第 2 步用户指定使用**已有**运行目录，则只读核对它与新实验目标兼容，不运行 `createRunDir.sh` 重建、不删除或覆盖。若 `createRunDir.sh` 会连带创建第 2 步未明确授权的额外目录，先停下向用户说明并请求这些具体路径的授权。
+1. 向用户报告源码确切路径与版本、已注册数据根目录路径、数据可读性/空间、工具链与调度器概况；如有多个源码副本，列出编号供用户指明用哪一个（用户只回序号即可）。
+2. **只向用户确认一个问题**：«工作区内已找到 GEOS-Chem Classic <版本，如 14.1.1> 源码和已注册的数据根目录。请问是否需要修改源代码中的机制？» 给出两个简明选项供用户直接选：
+   - **不需要**：沿用现有源码机制（第 4 步将记录 0 处源码改动）；
+   - **需要**：请用户顺带说明要改哪个机制、模块或计算过程（例如 KPP 机制、干沉降或自定义 Hg 模块等，以用户回答为准，不替用户发明改动）。
+3. **本步禁止事项**：不询问或执行 `createRunDir`、不创建任何运行目录或新文件夹（运行目录方式放在第 4 步末按“是否实际改了机制”处理：0 改动才可选已有 rundir，改了机制只能用 `createRunDir` 新建）；不修改任何源代码；不编译。如果第 2 步里用户曾顺带提过某个已有目录，只作为参考信息记下，不在本步替用户决定用它还是新建。
 
 ## 完成判定与交接（必须满足后才进入下一步）
 
-- 已向用户报告确切远程路径：Classic 源码/`createRunDir.sh`、输入数据根目录及所需数据可读性、参考运行（如有）、编译器/NetCDF/HDF5 库路径与调度器状态。
-- 目标运行目录已确定：要么是用户确认使用的已有目录（已核实），要么是经明确授权并已验证创建的新独立运行目录；未改动参考运行或共享源码。
-- 未做源码修改（第 4 步）、未编译（第 5 步）。汇报后等用户确认进入第 4 步，再用 `read` 读 `references/step-04-edit-source.md`。
+- 已向用户报告核实后的确切远程路径：源码位置与版本（如 GEOS-Chem Classic 14.1.1）、`createRunDir.sh` 位置（仅记录未执行）、已注册数据根目录及所需数据可读性/空间、工具链/编译库与调度器只读概况。
+- 已向用户明确提问“是否需要修改源代码中的机制”并**收到了用户的明确回答**（不需要，或需要及大致目标）；未改动源码、未创建任何运行目录。
+- 若用户回答机制问题的同时也说了“继续/进入下一步/直接改吧”等推进意思，视为同时确认第 3 步完成，可直接进入下一步读取；否则简要复述记录的选择并请用户确认进入第 4 步（用户回“继续”即可）。
+- 未读取 `step-04-edit-source.md`（未获确认前）。确认后先用 `read` 读 `references/step-04-edit-source.md`。
 
-交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：3/8 寻找 GEOS-Chem` 及本步已核实的证据、完成状态和仍待解决的事项；② `下一步将要做什么`：下一步是 **4 修改源代码**。它将会做：核对目标源码副本（含 `CodeDir` 链接指向与是否共享），与你确认是否需要改源码；如需改动，列出具体文件、范围和理由，只在授权的新隔离副本做最小修改并保留前后证据（无需改动则记录 0 处修改）。 需要你确认或提供：说明要修复或定制的目标，确认拟改文件清单与范围，或确认“无需修改源码”。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成，则写清本步还差什么，并说明完成本步后将进入的下一步动作（仍须先完成本步并获你确认）。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
+交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：3/8 寻找 GEOS-Chem` 及本步已核实的证据（源码版本/路径、数据根目录）、完成状态和用户对“是否修改源代码机制”的回答；② `下一步将要做什么`：下一步是 **4 修改源代码**。它将会做：按你刚才的回答处理源码机制——若不需要修改则记录 0 处源码改动与基线哈希；若需要修改则先列出具体文件、改动范围与方案给你确认，只在授权的新源码副本做最小修改并保留修改前后证据；源码处理完后按是否实际改了机制分流：0 改动时才问你是否选 `createRunDir` 或已有 rundir；若实际改了源码机制则不能用已有 rundir，会直接说明并要求用 `createRunDir` 新建、与你确认新建完整路径（询问/确认在第 4 步末，实际建目录在第 5 步编译前）。 需要你确认或提供：若要改机制，说明具体改动内容并确认拟改文件与范围；随后按上述分流确认运行目录方式与完整路径。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成（例如还在等你回答是否需要修改机制），则写清还在等你回答这个问题，并预告收到回答后的上述下一步动作。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。

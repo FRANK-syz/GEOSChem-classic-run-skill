@@ -4,23 +4,52 @@
 
 ## 进入本步的前提
 
-第 3 步已完成并获用户确认：源码、数据和参考路径明确，目标运行目录已确定。
+第 3 步已完成并获用户确认（或用户回答机制问题时已明确推进）：源码版本与路径、已注册数据根目录已核实报告，且用户对“是否需要修改源代码中的机制”的回答已明确记录。
 
 ## 本步细则
 
-本步只处理源代码是否需要修改及已授权源码副本的修改。先确认目标运行所用的源码副本身份（解析 `CodeDir` 符号链接、确认真实路径与是否共享），再与用户明确本步的改动目标；用户未给具体改动目标时先问清楚，不要自行发明源码改动。
+本步按第 3 步记录的用户决定处理**源代码中的机制**，并在源码状态定型后询问用户下一步用 `createRunDir` 还是已有 rundir。**本步不运行 `createRunDir.sh`、不创建 rundir，也不编译。**
 
-Source change itself belongs to **step 4**, not the initial find or the final parameter step. When the user authorizes that step, read the affected code and its context in the run's source copy; present proposed file(s), scope and reason. Never silently alter a reference/shared original. For an approved fix on the new copy, read the entire block, use a minimal precise patch/temp+atomic replacement/readback, and preserve evidence of original and final. Re-read files before further edits if they may have changed. If no source edit is needed don't invent one; show requested parameters remain for step 6. If code changes are proposed after a prior compile/submission, pause for authorization and record a separate change; do not assume permission to build or resubmit.
+### 1. 按第 3 步的选择处理机制源码
 
-- 若 `CodeDir` 指向共享源码或原始参考源码，**不得**直接修改。需要改代码时，提出一个隔离的新源码副本的精确完整路径，先取得该路径及创建权限的明确授权，再复制和修改。
-- 修改前列出拟改文件、具体段落、理由和预期影响，取得对“这个新副本做这些改动”的明确许可。只做最小精确修改（临时文件 + 原子替换或直接精确补丁），改后重新读取核对，保存修改前后内容与哈希证据。
-- 若本实验**不需要修改源代码**，明确写出“第 4 步结论：无需修改源代码（0 处源码内容改动）”并附源码基线快照/哈希证据；这是完全有效的本步结果，绝不能为了走完流程而制造改动。
-- 本步不编译（第 5 步），不改 `geoschem_config.yml`、`HISTORY.rc` 或 `HEMCO_Config.rc` 的科学运行参数（第 6 步），也不提交作业。若编译或运行后期才发现需要改源码，也先停下取得授权并记录为单独变更，再按顺序处理受影响的后续步骤。
+- **若用户选择“不需要修改”**：不改动任何源码文件，直接记录结论“第 4 步结论：无需修改源代码中的机制（0 处源码内容改动）”，附上所用源码目录的基线快照/哈希与版本证据。这是完全有效的本步结果，绝不为了走完流程而制造改动，直接进入下面的运行目录选择问题。
+- **若用户选择“需要修改”**：若用户尚未说明具体改哪个机制或改动内容，先单独问清楚（例如要改哪个机制模块、KPP 反应/排放参数逻辑、干沉降模块还是其他自定义过程）；不要自行发明机制改动。确认具体目标后，读相关实现和上下文，向用户展示拟修改的具体文件、段落、理由和预期影响，取得用户对改动方案的明确许可后再动手。
+
+Source change itself belongs to **step 4**, not the initial find or the final parameter step. When the user authorizes that step, read the affected code and its context in the authorized source copy; present proposed file(s), scope and reason. Never silently alter a reference/shared original. For an approved fix on a new copy, read the entire block, use a minimal precise patch/temp+atomic replacement/readback, and preserve evidence of original and final. Re-read files before further edits if they may have changed. If no source edit is needed don't invent one; show requested parameters remain for step 6. If code changes are proposed after a prior compile/submission, pause for authorization and record a separate change; do not assume permission to build or resubmit.
+
+- **源码副本隔离**：若要改的源码是共享源码、原始 14.1.1 源码目录或用户要求保留的原始参考，**不得原地修改**。向用户提出一个隔离的新源码副本位置（用户可用相对路径或模糊描述回答；你在服务器上解析出拟建完整路径展示给用户，用户简单确认即算授权该路径与复制创建），复制后再在副本上修改。
+- 修改前列出拟改文件、具体段落、理由和预期影响；只做最小精确修改（临时文件 + 原子替换或直接精确补丁），改后重新读取核对，保存修改前后内容与哈希证据。
+- 本步不编译（第 5 步），不改 `geoschem_config.yml`、`HISTORY.rc` 或 `HEMCO_Config.rc` 的科学运行参数（第 6 步），也不提交作业。
+
+### 2. 源码定型后、进入第 5 步前：按“是否实际修改了源码机制”分流
+
+先明确本步是否**实际修改了源码机制内容**（以是否有 ≥1 处已写入并核对的源码文件改动为准，而不是只看用户第 3 步最初说了什么）：
+
+#### 情况 A：实际修改了源码机制（源码改动 ≥1 处）——不能使用已有 rundir
+
+- **硬性规则**：只要本次实际修改了源代码中的机制，就**不能使用任何已有 rundir**，也**不要提供**“把已有 rundir 的 `CodeDir` 链接改到新源码来复用”的选项。原因是避免旧 rundir 配置、缓存或链接与修改后的机制混用。
+- 此时**不问二选一**，而是直接告知用户：«由于这次修改了源代码机制，按规则不能使用已有 rundir，需要用 `createRunDir.sh` 新建一个独立的运行目录。» 然后请用户给出新目录的父目录和运行目录名（同样接受相对路径或模糊描述；只给名字时给出你建议的完整路径）。
+- 在服务器上只读解析现有父目录（子 shell `cd -- '<父目录>' && pwd -P`），展示拟新建的**完整绝对路径**，请用户明确确认允许创建该路径（用户回“可以/确认/就按这个”即可，不必亲手输入绝对路径）。同时提醒：`createRunDir.sh` 将在第 5 步编译前执行，且会核对目标路径尚不存在；运行前会先向你确认脚本选项——机制、气象场（常用建议默认 MERRA-2）、网格分辨率（常用建议默认 2°×2.5°）、垂直层数（常用建议默认 47 层）和 Git tracking 等，默认值须你明确确认后才采用。
+- 记下你修改后用于编译的源码副本完整路径 `MODIFIED_SRC_DIR`（即包含第 4 步机制改动的源码目录），供第 5 步确保新运行目录的 `CodeDir` 指向它。
+
+#### 情况 B：未修改源码机制（0 处源码内容改动）——询问 `createRunDir` 还是已有 rundir
+
+当且仅当第 4 步为 **0 处源码改动**时，明确向用户问这一个问题（按用户当前语言）：
+
+> «本次没有修改源代码机制。接下来你想用 `createRunDir.sh` 新建一个运行目录（createrundir），还是直接使用已有的 rundir？»
+
+- **用户选择 `createRunDir`（新建）**：让用户给父目录和运行目录名（接受相对或模糊描述），解析并展示拟创建的**完整路径**，单独请用户确认允许创建该路径（回“可以”即可）。提醒实际创建在第 5 步编译前执行，届时会检查目标尚不存在，并在运行前以清单向你确认脚本选项（机制、气象场常用建议默认 MERRA-2、网格分辨率常用建议默认 2°×2.5°、垂直层数常用建议默认 47 层、Git tracking 默认 `n` 等；默认值须你明确确认才采用）。
+- **用户选择“直接使用已有 rundir”**：让用户说出已有 rundir（接受相对路径、名称、序号或模糊描述），在服务器上只读解析并展示**完整路径**请用户确认。对该已有 rundir 做**只读**检查：目录存在可读、`geoschem_config.yml`/`HISTORY.rc`/`HEMCO_Config.rc` 是否存在、用 `readlink -f <rundir>/CodeDir` 查看链接指向，以及是否可写（`test -w`）。**本步绝不修改任何配置或链接**。如果用户指定的是只供参考的旧参考运行目录，提醒后续会在第 6 步写配置，请用户确认它确实是可以使用的运行目录，或建议改用 `createRunDir` 新建。
+
+如果多轮澄清仍未定下来，始终留在第 4 步，不读取第 5 步文件、不运行 `createRunDir.sh`、不执行编译。
 
 ## 完成判定与交接（必须满足后才进入下一步）
 
-- 源码状态已定型：已授权修改均已写入并读回核对、有修改前后证据；或已明确记录“0 处源码改动”及基线哈希。
-- 参考源码和共享原始资产未被未授权改动；未在本步编译或写运行参数。
-- 向用户说明第 4 步结论（具体改了什么，或无需修改），请用户确认进入第 5 步“编译”。确认后先用 `read` 读 `references/step-05-compile.md`。
+- 源码机制处理结果已定型并有证据：要么已授权修改全部读回核对并保存前后哈希（记为“源码有修改”）；要么明确记录“0 处源码内容改动”与基线快照（记为“源码 0 改动”）。参考源码与共享原始源码未被未授权改动。
+- 已按上述分流落实运行目录方式，且对应**完整路径**已获用户确认：
+  - **源码有修改**：用户已获知不能用已有 rundir，并已确认 **`createRunDir` 新建**及其完整目标路径与创建许可；已记录改过机制的源码副本路径 `MODIFIED_SRC_DIR`。
+  - **源码 0 改动**：用户已明确选择 `createRunDir` 或已有 rundir，并确认了对应完整路径（新建的有创建许可；已有 rundir 已完成只读状态与 `CodeDir` 核查）。
+- 本步未实际运行 `createRunDir.sh`、未新建运行目录、未编译、未改运行参数配置；未读取 `step-05-compile.md`（未获推进确认前）。
+- 若用户的最近一条回复已经同时明确了确认与“继续/下一步”，视为门禁已满足，可直接进入下一步读取，不重复追问。否则向用户汇总上述结论并请求进入第 5 步“编译”。确认后先用 `read` 读 `references/step-05-compile.md`。
 
-交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：4/8 修改源代码` 及本步已核实的证据、完成状态和仍待解决的事项；② `下一步将要做什么`：下一步是 **5 编译**。它将会做：在获准的独立 build 目录核对编译器、NetCDF/HDF5/MPI 库路径，执行 CMake 配置、`make` 和 `make install`，检查各步退出码、已安装 `gcclassic` 可执行性和 `ldd` 动态库链接。 需要你确认或提供：若 build 目录尚需新建，确认其精确路径；编译后审阅构建结果并确认进入参数配置。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。 若本步尚未完成，则写清本步还差什么，并说明完成本步后将进入的下一步动作（仍须先完成本步并获你确认）。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
+交接汇报格式（使用用户当前语言）：在回复末尾固定给出两部分——① `当前步骤：4/8 修改源代码` 及本步已核实的证据（明确写出是“源码有修改”还是“0 改动”）、当前已确认的运行目录方式与路径和仍待确认事项；② `下一步将要做什么`：若还在等用户确认路径，先写清正在等用户确认什么（新建完整路径或已有 rundir 选择），并说明确认后下一步是 **5 编译**；若已确认完毕，则写明下一步是 **5 编译**：它将会做：编译前先落实运行目录——源码有修改或 0 改动但用户选了 `createRunDir` 的，会先向你确认 `createRunDir.sh` 脚本选项清单（机制、气象场常用建议默认 MERRA-2、网格分辨率常用建议默认 2°×2.5°、垂直层数常用建议默认 47 层、Git tracking 默认 `n`；默认值须你明确接受才采用），再按确认路径运行 `createRunDir.sh`（改过源码时优先从改过机制的源码副本运行或核对链接）并确保 `CodeDir` 指向正确源码；仅源码 0 改动且用户选了已有 rundir 的，核对已有目录可用；随后在独立 build 核对编译器/库并执行 CMake、`make`、`make install`，检查退出码、`gcclassic` 与 `ldd`。 需要你确认或提供：若仍有未授权的 build 路径，确认其路径；编译后审阅构建结果并确认进入参数配置。 在你确认或明确回复“继续/下一步”之前，我不会读取下一步文件，也不会执行上述动作。若发生上下文压缩导致规则记忆不清，先用 `read` 重读 `SKILL.md` 和本文件。
